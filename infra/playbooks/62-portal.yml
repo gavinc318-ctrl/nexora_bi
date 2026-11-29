@@ -84,20 +84,40 @@
           Commit them (or stash them) and run again.
         success_msg: "src/portal at tree {{ _tree.stdout[:12] }} is committed"
 
-    - name: Name this release
+    - name: Hash the committed package-lock.json (names the npm cache and the materials package; control node)
+      ansible.builtin.shell:
+        cmd: set -o pipefail && git -C {{ repo }} show HEAD:src/portal/package-lock.json | sha256sum | cut -d' ' -f1
+        executable: /bin/bash
+      delegate_to: localhost
+      become: false
+      register: _lockhash
+      changed_when: false
+      check_mode: false
+
+    - name: Name this release, its npm cache and its materials package
       ansible.builtin.set_fact:
         portal_id: "{{ _tree.stdout[:12] }}"
         release_dir: "{{ portal_dir }}/releases/{{ _tree.stdout[:12] }}"
         work_dir: "{{ portal_build_root }}/work/{{ _tree.stdout[:12] }}"
+        lock_sha: "{{ _lockhash.stdout | trim }}"
+        npm_cache: "{{ portal_build_root }}/materials/npm-cache-{{ (_lockhash.stdout | trim)[:12] }}"
+        materials_pkg: "{{ portal_build_root }}/packages/oss911-portal-build-materials-{{ (_lockhash.stdout | trim)[:12] }}.tar"
 
     - name: Check whether this release is built
       ansible.builtin.stat:
         path: "{{ release_dir }}/index.html"
       register: _built
 
-    # ========== Build (only when this release is not built yet) ==========
+    - name: Check whether its build materials package exists
+      ansible.builtin.stat:
+        path: "{{ materials_pkg }}"
+      register: _pkg
+
+    # ========== Build (when this release or its materials package is missing) ==========
+    # Both, not only the release: the package is packed after the release is installed, so a run that failed in
+    # between (first real run, 2026-11-29) would otherwise never pack it. Rebuilding also proves the cache again
     - name: Build the release
-      when: not _built.stat.exists
+      when: not _built.stat.exists or not _pkg.stat.exists
       block:
 
         - name: Create the build account
@@ -114,12 +134,16 @@
             state: directory
             owner: "{{ item.owner }}"
             group: "{{ item.owner }}"
-            mode: "0755"
+            mode: "{{ item.mode | default('0755') }}"
           loop:
             - { path: "{{ portal_build_root }}", owner: root }
             - { path: "{{ portal_build_root }}/materials", owner: root }
             - { path: "{{ portal_build_root }}/packages", owner: root }
             - { path: "{{ portal_build_root }}/work", owner: "{{ build_user }}" }
+            # Ansible's temporary directory for tasks run as the build account; made here with its owner, otherwise
+            # Ansible creates it itself and warns about the mode on every first run
+            - { path: "{{ portal_build_root }}/home/.ansible", owner: "{{ build_user }}", mode: "0700" }
+            - { path: "{{ portal_build_root }}/home/.ansible/tmp", owner: "{{ build_user }}", mode: "0700" }
             - { path: "{{ portal_dir }}/releases", owner: root }
 
         - name: Check for the Node tarball in the build materials
@@ -191,17 +215,6 @@
               | tar -x --no-same-owner -C {{ work_dir }} &&
               chown -R {{ build_user }}:{{ build_user }} {{ work_dir }}
             executable: /bin/bash
-
-        - name: Hash package-lock.json (names the npm cache and the materials package)
-          ansible.builtin.stat:
-            path: "{{ work_dir }}/src/portal/package-lock.json"
-            checksum_algorithm: sha256
-          register: _lock
-
-        - name: Name the npm cache
-          ansible.builtin.set_fact:
-            npm_cache: "{{ portal_build_root }}/materials/npm-cache-{{ _lock.stat.checksum[:12] }}"
-            materials_pkg: "{{ portal_build_root }}/packages/oss911-portal-build-materials-{{ _lock.stat.checksum[:12] }}.tar"
 
         # Recursively: a cache unpacked from a materials package arrives owned by root
         - name: Create the npm cache directory (owned by the build account)
@@ -279,7 +292,7 @@
             mode: "0644"
             content: |
               tree {{ _tree.stdout }}
-              package-lock sha256 {{ _lock.stat.checksum }}
+              package-lock sha256 {{ lock_sha }}
               node {{ portal_node_version }} sha256 {{ portal_node_sha256 }}
               {{ _npm_build.stdout_lines | select('match', '^licenses: ') | list | last | default('') }}
 
@@ -300,8 +313,8 @@
                 sha256 {{ portal_node_sha256 }}
                 from https://nodejs.org/dist/{{ portal_node_version }}/ (SHASUMS256.txt of that release)
                 LTS line 26 "Lithium", supported until 2029-04-30
-              npm-cache-{{ _lock.stat.checksum[:12] }}/
-                the npm cache of package-lock.json sha256 {{ _lock.stat.checksum }}
+              npm-cache-{{ lock_sha[:12] }}/
+                the npm cache of package-lock.json sha256 {{ lock_sha }}
                 each package is checked by npm against the integrity (sha512) recorded in that lock file;
                 complete: the release {{ portal_id }} was built from it with npm ci --offline
               package-lock.json, .npmrc
@@ -311,9 +324,10 @@
           ansible.builtin.shell:
             cmd: >-
               set -o pipefail && mkdir -p "$t" &&
-              cp {{ work_dir }}/src/portal/package-lock.json {{ work_dir }}/src/portal/.npmrc {{ npm_cache }}.BUILD-MATERIALS.txt "$t" &&
+              cp {{ work_dir }}/src/portal/package-lock.json {{ work_dir }}/src/portal/.npmrc "$t" &&
+              cp {{ npm_cache }}.BUILD-MATERIALS.txt "$t"/BUILD-MATERIALS.txt &&
               tar -cf {{ materials_pkg }}.part
-              -C {{ portal_build_root }}/materials {{ node_name }}.tar.xz npm-cache-{{ _lock.stat.checksum[:12] }}
+              -C {{ portal_build_root }}/materials {{ node_name }}.tar.xz npm-cache-{{ lock_sha[:12] }}
               -C "$t" package-lock.json .npmrc BUILD-MATERIALS.txt &&
               mv {{ materials_pkg }}.part {{ materials_pkg }} &&
               (cd {{ portal_build_root }}/packages && sha256sum {{ materials_pkg | basename }} > {{ materials_pkg | basename }}.sha256)
