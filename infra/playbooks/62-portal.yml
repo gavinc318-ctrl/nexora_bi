@@ -281,8 +281,9 @@
             remote_src: true
             owner: root
             group: root
-            mode: "0644"
-            directory_mode: "0755"
+            # Symbolic, with X: execute for directories only. A numeric 0644 here is applied to the release directory
+            # itself as well, and the portal (an unprivileged user) cannot enter it (first real run, 2026-11-29)
+            mode: "u=rwX,go=rX"
 
         - name: Record where the release came from (outside the served directory)
           ansible.builtin.copy:
@@ -342,6 +343,17 @@
             state: absent
 
     # ========== Install and serve ==========
+    # Outside the build block, so that it also repairs a release installed before the mode fix (the build is skipped
+    # for a release that exists): readable by everyone, directories enterable, nothing writable but by root
+    - name: Make the release readable by the portal's unprivileged user
+      ansible.builtin.file:
+        path: "{{ release_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "u=rwX,go=rX"
+        recurse: true
+
     - name: Point current at this release
       ansible.builtin.file:
         src: "{{ release_dir }}"
