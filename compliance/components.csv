@@ -34,3 +34,7 @@ Ant Design（含 @ant-design 与 @rc-component 各包）,门户的组件库（�
 IBM Plex Sans · IBM Plex Sans Arabic（@fontsource 包）,门户字体（拉丁与阿语），随门户打入，不引用外网,L5,OFL-1.1,是,IBM,2017,字体文件 · 随门户分发,字体许可，可随软件分发,低风险,5.3.0,DD-102
 Vite（含 Rolldown 与 lightningcss）,门户的构建工具（打包为静态文件）,L5,MIT（lightningcss 为 MPL-2.0）,是,社区（VoidZero）,2020,构建工具 · 只在构建期，不随产品分发,不随产品分发，产物不受其许可约束,低风险,8.4.0,DD-102
 Node.js,门户构建的运行环境（只在构建机；生产不装，DD-102）,L5,MIT,是,OpenJS 基金会,2009,构建工具 · 只在构建期，不进生产与生产介质,不随产品分发,低风险 · 支持期至 2029-04-30,v26.13.1,DD-102
+Apache ECharts（含 zrender）,门户的图表（画布渲染；提示框用画布模式以守 CSP）,L5,Apache-2.0（zrender 为 BSD-3-Clause）,是,ASF,2013,前端库 · 直接引用 · 随门户分发,宽松许可可引用；Apache NOTICE 进第三方声明文件,低风险,6.1.0,DD-102
+i18next · react-i18next,门户界面固定文字的阿英两套语言文件,L5,MIT,是,社区（i18next）,2011,前端库 · 直接引用 · 随门户分发,宽松许可可引用,低风险,27.2.10 · 18.0.3,DD-102
+oidc-client-ts（含 jwt-decode）,门户经 Keycloak 登录：授权码加 PKCE，令牌只在内存,L5,Apache-2.0（jwt-decode 为 MIT）,是,社区,2021,前端库 · 直接引用 · 随门户分发,宽松许可可引用,低风险 · 不足五年，标准协议可替换,3.5.0,DD-102
+Day.js,门户日期选择器的日期计算（Ant Design 的依赖，阿语按周日起始、西阿拉伯数字重新登记）,L5,MIT,是,社区,2018,前端库 · 直接引用 · 随门户分发,宽松许可可引用,低风险,1.11.23,DD-102

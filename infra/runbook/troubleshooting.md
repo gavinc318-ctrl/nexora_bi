@@ -675,3 +675,28 @@ dbt/dbt_core_experimental_parser-2.0.5.tar.gz
   `rows_written = 0`：部署修复后下一次构建自动登记，下一次 nightly 接着封。`quarantine = pending`：批次在隔离里等人处理（M-03），
   这一天按设计不封，放行或丢弃之后才往后走
 - **预防** —— `maintenance_checks` 每晚跑 `batches_reach_core`：满一天还没进 `fact_call_leg` 的批次（隔离待定的除外）列出来，测试 FAIL
+
+## 门户
+
+### 现象：62-portal 最后 `http://127.0.0.1:8000/ answered 503`；`journalctl -u oss911-portal` 是 `ConfigError: /opt/oss911/portal/current has no index.html`，而 `sudo ls` 看得见 index.html
+
+- **原因** —— 发布目录本身是 `drw-r--r--`（0644，目录没有 x），门户进程以无特权用户（DynamicUser）运行，进不去，
+  `isfile` 返回假。来自剧本里的 `copy`：`remote_src` 拷整个目录时，`mode: "0644"` 也施加到**目标目录自身**，
+  `directory_mode` 只管子目录。2026-11-29 首次真机运行时遇到；单元测试以开发者本人身份读临时目录，测不出来——
+  CLAUDE.md 第 5 节第二条：验证用的身份要和真正使用它的一方一样
+- **处置** —— 现已修好：重跑 62。若遇到 systemd 已因连续失败拒绝再启动（`Start request repeated too quickly`），先
+
+  ```bash
+  sudo systemctl reset-failed oss911-portal
+  ```
+
+- **预防** —— 62 改用符号权限 `u=rwX,go=rX`（X 只给目录加执行位），并在构建块之外每次按此递归修正发布目录。
+  同类做法：给目录树设权限时不用数字模式
+
+### 现象：阿语界面里 Ant Design 组件的文字（分页、日期选择器）是英文或不对，日期选择器的周从周六开始，改了语言包也不生效
+
+- **原因** —— `import arEG from 'antd/locale/ar_EG'` 取到的是 CommonJS 版，经打包器后默认导出外面多包了一层 `default`，
+  传给 `ConfigProvider` 的对象里没有 `DatePicker` 等键，Ant Design 不报错、静默回落到英文默认值；
+  在这个对象上做的覆盖（星期短名等）自然也全部无效。2026-11-29 第 ③ 块开发时，在浏览器里把对象挂到 window 上才看出来
+- **处置** —— 改从 ES 模块路径引入：`antd/es/locale/ar_EG`、`antd/es/locale/en_US`（`src/portal/src/app/i18n.ts`）
+- **预防** —— i18n.ts 里注明了原因；端到端测试（第 ④ 块）核对阿语日期选择器的周起始日与星期名，语言包失效会在那里暴露

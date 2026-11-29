@@ -4,9 +4,25 @@
 .page-header {
   display: flex;
   align-items: center;
+  gap: 16px;
+  padding-inline: 16px;
 }
-.page-title.ant-typography {
-  margin: 0;
+.brand,
+.brand:hover {
+  color: #fff;
+  font-weight: 600;
+  font-size: 18px;
+  white-space: nowrap;
+}
+.page-nav {
+  flex: 1;
+  min-width: 0;
+}
+.lang-switch {
+  flex: none;
+}
+.user-button.ant-btn,
+.user-button.ant-btn:hover {
   color: #fff;
 }
 .page-content {
@@ -18,4 +34,69 @@
 }
 .page-footer {
   text-align: center;
+}
+.report-title.ant-typography {
+  margin-bottom: 8px;
+}
+.report-id {
+  font-weight: normal;
+}
+.source-note {
+  margin-bottom: 8px;
+}
+.report-toolbar {
+  margin-bottom: 8px;
+}
+.report-meta {
+  margin-bottom: 16px;
+}
+.data-as-of {
+  margin-inline-start: auto;
+  font-size: 12px;
+}
+.report-views {
+  width: 100%;
+}
+.report-panel {
+  width: 100%;
+}
+.chart {
+  width: 100%;
+  height: 320px;
+}
+.w-preset {
+  width: 150px;
+}
+.w-version {
+  width: 170px;
+}
+.w-filter {
+  min-width: 200px;
+  max-width: 360px;
+}
+.cell-tag {
+  margin-inline-start: 6px;
+}
+.dim-cell {
+  white-space: nowrap;
+}
+.metric-header {
+  white-space: nowrap;
+}
+.metric-info {
+  color: rgba(0, 0, 0, 0.45);
+  cursor: help;
+}
+.metric-search {
+  max-width: 320px;
+  margin-bottom: 12px;
+}
+.row-target > td {
+  background: #fff7e6 !important;
+}
+.catalogue-link {
+  font-size: 15px;
+}
+.me-problems {
+  margin-bottom: 16px;
 }

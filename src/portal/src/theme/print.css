@@ -1,0 +1,55 @@
+/*
+ * Print layout (DD-102 item five: report pages are printable from the start; PDF and Word export are contract
+ * obligations later). A4, the orientation each report definition names, table headers repeated on every page,
+ * navigation and controls left out, the source note in the footer.
+ * Orientation by named pages, not by a style attribute: the Content-Security-Policy allows no inline style.
+ */
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+@page landscape {
+  size: A4 landscape;
+  margin: 12mm;
+}
+
+.print-only {
+  display: none;
+}
+
+@media print {
+  .print-landscape {
+    page: landscape;
+  }
+  .no-print,
+  .ant-tooltip,
+  .ant-select-dropdown {
+    display: none !important;
+  }
+  .print-only {
+    display: block;
+  }
+  .page,
+  .page-content {
+    background: #fff !important;
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  .report-panel {
+    break-inside: avoid;
+  }
+  .ant-table-thead {
+    display: table-header-group;
+  }
+  .ant-table-tbody tr {
+    break-inside: avoid;
+  }
+  .chart {
+    height: 260px;
+  }
+  .print-footer {
+    margin-top: 8mm;
+    font-size: 9pt;
+    color: #555;
+  }
+}

@@ -1,0 +1,143 @@
+{
+  "nav": {
+    "home": "الرئيسية",
+    "reports": "التقارير",
+    "metrics": "قاموس المؤشرات",
+    "language": "اللغة",
+    "signOut": "تسجيل الخروج",
+    "notices": "إشعارات البرمجيات الخارجية"
+  },
+  "role": {
+    "call_taker": "متلقي بلاغات",
+    "dispatcher": "مرسِل",
+    "supervisor": "مشرف",
+    "admin": "مسؤول النظام"
+  },
+  "home": {
+    "call_taker": "يومي حتى الآن",
+    "supervisor": "أداء المركز"
+  },
+  "me": {
+    "problems": "حسابك غير مكتمل الإعداد"
+  },
+  "common": {
+    "draftTranslation": "الترجمة العربية قيد الإعداد",
+    "yes": "نعم",
+    "no": "لا"
+  },
+  "catalogue": {
+    "title": "التقارير ولوحات المعلومات",
+    "none": "لا توجد تقارير متاحة لدورك حتى الآن.",
+    "failed": "تعذّر تحميل قائمة التقارير"
+  },
+  "domain": {
+    "calls": "المكالمات",
+    "incidents": "البلاغات",
+    "resources": "الموارد",
+    "performance": "الأداء",
+    "operations": "التشغيل"
+  },
+  "kind": {
+    "report": "تقرير",
+    "dashboard": "لوحة معلومات"
+  },
+  "report": {
+    "range": "الفترة",
+    "version": "إصدار البيانات",
+    "reload": "تحديث",
+    "print": "طباعة",
+    "refused": "هذا التقرير غير متاح",
+    "refusedDetail": "التقرير غير موجود، أو أن دورك لا يسمح بفتحه.",
+    "failed": "تعذّر تحميل التقرير",
+    "panelFailed": "تعذّر تحميل هذا الجزء"
+  },
+  "range": {
+    "today": "اليوم",
+    "yesterday": "أمس",
+    "last_7_days": "آخر 7 أيام",
+    "last_30_days": "آخر 30 يومًا",
+    "custom": "فترة مخصصة"
+  },
+  "version": {
+    "as_closed": "الأرقام المعتمدة",
+    "latest": "الأحدث، شاملًا المؤقتة"
+  },
+  "dimension": {
+    "date": "التاريخ",
+    "agent": "الموظف",
+    "queue": "قائمة الانتظار",
+    "released_by": "الطرف المُنهي",
+    "hour": "الساعة",
+    "site": "الموقع"
+  },
+  "aggregation": {
+    "count": "عدد",
+    "sum": "مجموع",
+    "ratio": "نسبة",
+    "avg": "متوسط",
+    "min": "الحد الأدنى",
+    "max": "الحد الأقصى",
+    "median": "الوسيط",
+    "p90": "المئين 90",
+    "n/a": "لا ينطبق"
+  },
+  "meta": {
+    "provisional": "أرقام اليوم مؤقتة",
+    "provisionalDetail": "أرقام الأيام غير المعتمدة تتغير مع اكتمال المكالمات، فلا تُعتمد في التقارير النهائية.",
+    "provisionalShort": "مؤقت",
+    "provisionalMark": "(مؤقت)",
+    "unverified": "الربط لم يُتحقق منه بعد",
+    "unverifiedDetail": "تعتمد هذه الأرقام على ربط رموز لم يُطابَق مع المصدر بعد، وهذا لا يعني أنها خاطئة.",
+    "ownRows": "سجلاتك فقط",
+    "inProgress_one": "مكالمة واحدة لا تزال جارية",
+    "inProgress_other": "{{count}} مكالمات لا تزال جارية",
+    "unlinked": "يشمل سجلات غير مرتبطة",
+    "unlinkedDetail": "بعض السجلات تعود إلى موظف أو قائمة انتظار لم تعد في الإعدادات، وتُحتسب تحت «غير مرتبط».",
+    "notClosed_one": "يوم واحد لم يُعتمد بعد",
+    "notClosed_other": "{{count}} أيام لم تُعتمد بعد",
+    "dataAsOf": "البيانات حتى",
+    "noDataTime": "لا توجد بيانات منشورة لهذه الفترة",
+    "refreshEvery_one": "يُحدَّث كل دقيقة",
+    "refreshEvery_other": "يُحدَّث كل {{count}} دقائق",
+    "noData": "لا توجد بيانات لهذه الفترة",
+    "outOfAvailability": "لا تتوفر بيانات من المصدر لهذه الفترة",
+    "limitedBy": "السبب: {{columns}}",
+    "metricVersion": "إصدار المؤشر {{version}}",
+    "versionLabel": "إصدار المؤشر",
+    "inDictionary": "التعريف"
+  },
+  "error": {
+    "table_not_permitted": "دورك لا يسمح بقراءة هذه البيانات",
+    "report_not_permitted": "هذا التقرير غير متاح",
+    "field_not_permitted": "دورك لا يسمح برؤية بعض هذه الحقول",
+    "identity_unmapped": "حسابك غير مرتبط برقم موظف",
+    "department_unmapped": "حسابك غير مرتبط بإدارة",
+    "role_missing": "لا يوجد دور لحسابك",
+    "role_ambiguous": "لحسابك أكثر من دور",
+    "result_too_large": "عدد الصفوف كبير جدًا: ضيّق الفترة أو عوامل التصفية",
+    "timeout": "استغرق الاستعلام وقتًا طويلًا: ضيّق الفترة",
+    "audit_unavailable": "تعذّر تسجيل الوصول، لذلك لا يُعرض شيء",
+    "metric_version_boundary": "الفترة تتجاوز تغييرًا في تعريف المؤشر",
+    "internal_error": "حدث خطأ داخلي في الخدمة"
+  },
+  "metrics": {
+    "title": "قاموس المؤشرات",
+    "search": "ابحث بالرمز أو الاسم",
+    "code": "الرمز",
+    "name": "الاسم",
+    "aggregation": "طريقة التجميع",
+    "dimensions": "الأبعاد",
+    "versions": "الإصدارات",
+    "readable": "متاح لي",
+    "from": "من",
+    "fromStart": "منذ البداية",
+    "notImplemented": "غير منفّذ",
+    "failed": "تعذّر تحميل قاموس المؤشرات"
+  },
+  "notFound": {
+    "title": "الصفحة غير موجودة"
+  },
+  "param": {
+    "x_seconds": "X = {{value}} ث"
+  }
+}

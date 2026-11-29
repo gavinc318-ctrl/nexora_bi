@@ -1,22 +1,23 @@
-// Placeholder shell of block two (build, licences, same-origin routing). Sign-in, the role home pages, Arabic and
-// the report pages come with block three (DD-102).
-import { Layout, Result, Typography } from 'antd'
+// Routes of the portal. Anything not listed is "not found" in the portal; whether a report may be seen is the
+// service's answer on the report page (a refusal looks the same as a report that does not exist).
+import { useTranslation } from 'react-i18next'
+import { Result } from 'antd'
+import { Link, useLocation } from './app/router'
+import { Catalogue } from './pages/Catalogue'
+import { Home } from './pages/Home'
+import { MetricDictionary } from './pages/MetricDictionary'
+import { ReportView } from './pages/ReportView'
+import { Shell } from './pages/Shell'
 
 export function App() {
-  return (
-    <Layout className="page">
-      <Layout.Header className="page-header">
-        <Typography.Title level={4} className="page-title">
-          OSS911 BI
-        </Typography.Title>
-      </Layout.Header>
-      <Layout.Content className="page-content">
-        <Result status="info" title="OSS911 BI portal" subTitle="The portal framework is being built." />
-      </Layout.Content>
-      <Layout.Footer className="page-footer">
-        {/* MIT and Apache-2.0 require the notices to travel with the code: generated at build time (scripts/licenses.mjs) */}
-        <a href="/third-party-notices.txt">Third-party notices</a>
-      </Layout.Footer>
-    </Layout>
-  )
+  const { t } = useTranslation()
+  const { path } = useLocation()
+  const report = /^\/reports\/([A-Za-z0-9-]{1,16})$/.exec(path)
+  let page
+  if (path === '/') page = <Home />
+  else if (path === '/reports') page = <Catalogue />
+  else if (report) page = <ReportView key={report[1]} reportId={report[1]} />
+  else if (path === '/metrics') page = <MetricDictionary />
+  else page = <Result status="404" title={t('notFound.title')} extra={<Link to="/">{t('nav.home')}</Link>} />
+  return <Shell>{page}</Shell>
 }

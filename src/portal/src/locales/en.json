@@ -1,0 +1,143 @@
+{
+  "nav": {
+    "home": "Home",
+    "reports": "Reports",
+    "metrics": "Metric dictionary",
+    "language": "Language",
+    "signOut": "Sign out",
+    "notices": "Third-party notices"
+  },
+  "role": {
+    "call_taker": "Call taker",
+    "dispatcher": "Dispatcher",
+    "supervisor": "Supervisor",
+    "admin": "Administrator"
+  },
+  "home": {
+    "call_taker": "My day so far",
+    "supervisor": "Centre performance"
+  },
+  "me": {
+    "problems": "Your account is not fully set up"
+  },
+  "common": {
+    "draftTranslation": "Arabic translation pending",
+    "yes": "Yes",
+    "no": "No"
+  },
+  "catalogue": {
+    "title": "Reports and dashboards",
+    "none": "No reports are available for your role yet.",
+    "failed": "The report catalogue could not be loaded"
+  },
+  "domain": {
+    "calls": "Calls",
+    "incidents": "Incidents",
+    "resources": "Resources",
+    "performance": "Performance",
+    "operations": "Operations"
+  },
+  "kind": {
+    "report": "Report",
+    "dashboard": "Dashboard"
+  },
+  "report": {
+    "range": "Period",
+    "version": "Data version",
+    "reload": "Refresh",
+    "print": "Print",
+    "refused": "This report is not available",
+    "refusedDetail": "It does not exist, or your role may not open it.",
+    "failed": "The report could not be loaded",
+    "panelFailed": "This panel could not be loaded"
+  },
+  "range": {
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "last_7_days": "Last 7 days",
+    "last_30_days": "Last 30 days",
+    "custom": "Custom period"
+  },
+  "version": {
+    "as_closed": "Closed figures",
+    "latest": "Latest, incl. provisional"
+  },
+  "dimension": {
+    "date": "Date",
+    "agent": "Agent",
+    "queue": "Queue",
+    "released_by": "Released by",
+    "hour": "Hour",
+    "site": "Site"
+  },
+  "aggregation": {
+    "count": "Count",
+    "sum": "Sum",
+    "ratio": "Ratio",
+    "avg": "Average",
+    "min": "Minimum",
+    "max": "Maximum",
+    "median": "Median",
+    "p90": "90th percentile",
+    "n/a": "Not applicable"
+  },
+  "meta": {
+    "provisional": "Today's figures are provisional",
+    "provisionalDetail": "Figures for days not yet closed change as calls complete. Do not report them as final.",
+    "provisionalShort": "provisional",
+    "provisionalMark": "(provisional)",
+    "unverified": "Mapping not yet verified",
+    "unverifiedDetail": "These figures rely on a code mapping that has not yet been checked against the source. This does not mean they are wrong.",
+    "ownRows": "Your own records only",
+    "inProgress_one": "{{count}} call still in progress",
+    "inProgress_other": "{{count}} calls still in progress",
+    "unlinked": "Includes unassigned records",
+    "unlinkedDetail": "Some records belong to an agent or queue no longer in the configuration; they are counted under \"unlinked\".",
+    "notClosed_one": "{{count}} day not closed yet",
+    "notClosed_other": "{{count}} days not closed yet",
+    "dataAsOf": "Data as of",
+    "noDataTime": "No data published for this period",
+    "refreshEvery_one": "refreshes every minute",
+    "refreshEvery_other": "refreshes every {{count}} minutes",
+    "noData": "No data for this period",
+    "outOfAvailability": "The source has no data for this period",
+    "limitedBy": "Limited by: {{columns}}",
+    "metricVersion": "Metric version {{version}}",
+    "versionLabel": "metric version",
+    "inDictionary": "definition"
+  },
+  "error": {
+    "table_not_permitted": "Your role may not read this data",
+    "report_not_permitted": "This report is not available",
+    "field_not_permitted": "Your role may not see some of these fields",
+    "identity_unmapped": "Your account is not linked to an agent number",
+    "department_unmapped": "Your account is not linked to a department",
+    "role_missing": "Your account has no role",
+    "role_ambiguous": "Your account has more than one role",
+    "result_too_large": "Too many rows: narrow the period or the filters",
+    "timeout": "The query took too long: narrow the period",
+    "audit_unavailable": "The access could not be recorded, so nothing is shown",
+    "metric_version_boundary": "The period crosses a change of metric definition",
+    "internal_error": "The service had an internal error"
+  },
+  "metrics": {
+    "title": "Metric dictionary",
+    "search": "Search by code or name",
+    "code": "Code",
+    "name": "Name",
+    "aggregation": "Aggregation",
+    "dimensions": "Dimensions",
+    "versions": "Versions",
+    "readable": "Readable by me",
+    "from": "from",
+    "fromStart": "from the beginning",
+    "notImplemented": "not implemented",
+    "failed": "The metric dictionary could not be loaded"
+  },
+  "notFound": {
+    "title": "Page not found"
+  },
+  "param": {
+    "x_seconds": "X = {{value}} s"
+  }
+}
