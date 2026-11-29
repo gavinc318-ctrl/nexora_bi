@@ -61,8 +61,10 @@
         success_msg: "dbt threads limit = session pool size {{ pgb_pool_size_session }}"
 
     - name: Install build dependencies
-      ansible.builtin.apt:
-        name:
+      ansible.builtin.include_tasks: tasks/apt_present.yml
+      vars:
+        apt_label: build dependencies
+        apt_packages:
           - python3-venv
           - python3-pip
           # The next two serve the FETCH only: pip wheel has to build the few source-only dependencies into wheels.
@@ -71,9 +73,6 @@
           # the fetch must then be done on another networked machine of the same version.
           - build-essential
           - libpq-dev
-        state: present
-        update_cache: true
-        cache_valid_time: 3600
 
     - name: Create the service account and its directories
       ansible.builtin.user:

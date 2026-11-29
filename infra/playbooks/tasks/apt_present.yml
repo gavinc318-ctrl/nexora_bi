@@ -1,0 +1,31 @@
+# Install packages only when some are missing: asks dpkg first, touches apt (and the network) only then.
+#
+#   - ansible.builtin.include_tasks: tasks/apt_present.yml
+#     vars: { apt_packages: [...], apt_label: "pgBouncer and HAProxy" }
+#
+# Why: apt with update_cache refreshes the package indexes from the mirrors whenever they are older than
+# cache_valid_time, even when every package is already installed. On a re-run that is a network wait of minutes for
+# nothing (2026-11-29, 21-connection hung on it), and on the offline production network it is a hang or a failure
+# (CLAUDE.md section 5, item one). Installed packages need no index.
+
+- name: Ask dpkg which of the packages are installed ({{ apt_label }})
+  ansible.builtin.command:
+    cmd: "dpkg-query -W -f='${db:Status-Abbrev}|${Package}\\n' {{ apt_packages | map('quote') | join(' ') }}"
+  register: _dpkgq
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Work out the missing packages ({{ apt_label }})
+  ansible.builtin.set_fact:
+    _apt_missing: >-
+      {{ apt_packages | difference((_dpkgq.stdout_lines | default([])) | select('match', '^ii ') | map('split', '|')
+                                   | map('last') | list) }}
+
+- name: Install the missing packages ({{ apt_label }})
+  ansible.builtin.apt:
+    name: "{{ _apt_missing }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: _apt_missing | length > 0

@@ -25,11 +25,10 @@
     # --no-install-recommends, containers can no longer resolve each other by name --
     # and the error reported is "connection refused", which does not look like DNS at all.
     - name: Install the container runtime
-      ansible.builtin.apt:
-        name: "{{ container_packages }}"
-        state: present
-        update_cache: true
-        cache_valid_time: 3600
+      ansible.builtin.include_tasks: tasks/apt_present.yml
+      vars:
+        apt_packages: "{{ container_packages }}"
+        apt_label: container runtime
 
     # Read-only queries always get check_mode: false -- command tasks are skipped under --check by
     # default, the registered variable is then empty, and the following assert compares an empty

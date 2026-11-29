@@ -66,11 +66,10 @@
           add_include_dir = 'conf.d'
 
     - name: Install PostgreSQL and PostGIS
-      ansible.builtin.apt:
-        name: "{{ database_packages }}"
-        state: present
-        update_cache: true
-        cache_valid_time: 3600
+      ansible.builtin.include_tasks: tasks/apt_present.yml
+      vars:
+        apt_packages: "{{ database_packages }}"
+        apt_label: PostgreSQL and PostGIS
 
     # ================= After the install: users, directories and services created by the packages =================
     # Skipped in check mode as a block; see the file header for why.
