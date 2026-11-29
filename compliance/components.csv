@@ -7,7 +7,7 @@ HAProxy,读写分流,L2,GPLv2（含 LGPL 例外）,是,社区与 HAProxy Technol
 pgBouncer,连接池,L2,ISC,是,社区,2007,独立进程,无,低风险,待冻结,HLD 3.2.2
 Apache Airflow,批量编排,L3,Apache 2.0,是,ASF,2015,独立服务,无,低风险,待冻结,DD-44
 dbt-core,模型构建,L3,Apache 2.0,是,dbt Labs（单一公司）,2016,命令行工具,无,中风险 · 需持续关注,待冻结,DD-05
-Apache Superset,后端查询引擎,L4,Apache 2.0,是,ASF,2015,独立服务 · 不直接暴露,无,低风险,待冻结,DD-13
+Apache Superset,（未采用）原定后端查询引擎；门户自建，不出现在任何用户可达的路径上,L4,Apache 2.0,是,ASF,2015,不部署,无,低风险,未采用,DD-13 · DD-102
 Keycloak,身份联邦,L4,Apache 2.0,是,CNCF,2014,独立服务,无,低风险,待冻结,HLD 10.1
 SeaweedFS,对象存储,L2,Apache 2.0,是,以单一维护者为主,2011,独立服务 · S3 API,无,中风险 · 复核重点,待冻结,DD-47
 WeasyPrint,PDF 渲染,L4,BSD 3-Clause,是,Kozea 与社区,2011,Python 库 · 直接 import,宽松许可可 import,中风险 · 需持续关注,待冻结,DD-16
@@ -16,8 +16,8 @@ Prometheus,监控采集与告警评估,L6,Apache 2.0,是,CNCF,2012,独立服务,
 Alertmanager,告警分组、静默、重复与投递（webhook 发往投递端）,L6,Apache 2.0,是,CNCF（Prometheus 项目）,2015,独立服务 · 经网络协议交互,无,低风险,v0.34.2,DD-100
 Ansible (ansible-core),部署自动化,L6,GPLv3,是,Red Hat,2012,命令行工具,不链接,低风险,待冻结,DD-11
 Podman,容器运行时,L6,Apache 2.0,是,Red Hat,2018,独立进程,无,低风险,待冻结,DD-11
-React,前端与移动薄壳,L5,MIT,是,Meta 与社区,2013,前端库 · 直接引用,宽松许可可引用,低风险,待冻结,DD-14 · DD-30
-TypeScript,前端语言与工具链,L5,Apache 2.0,是,Microsoft,2012,编译工具,无,低风险,待冻结,DD-14
+React,前端与移动薄壳；门户前端（src/portal，随门户静态文件分发）,L5,MIT,是,Meta 与社区,2013,前端库 · 直接引用,宽松许可可引用,低风险,19.3.1,DD-14 · DD-30 · DD-102
+TypeScript,前端语言与工具链,L5,Apache 2.0,是,Microsoft,2012,编译工具 · 只在构建期，不随产品分发,无,低风险,7.0.2,DD-14 · DD-102
 MCP SDK,可选增补层,L4,MIT,是,社区,2024,Python 库 · 直接 import,宽松许可可 import,不足五年 · 仅作可选项,待冻结,DD-29
 FreeTDS,SQL Server 归档库连接驱动（迁移期）,L1,LGPL 2.0,是,社区,1998,独立驱动库 · 动态链接,LGPL 动态链接不传染,低风险 · 迁移期组件,待冻结,DD-52 · CN-36
 unixODBC,ODBC 驱动管理器（迁移期 · 若采用 pyodbc 路线）,L1,LGPL 2.1 / GPL 2.0,是,社区,1999,独立驱动管理器 · 动态链接,LGPL 部分动态链接不传染 · GPL 部分为独立可执行,低风险 · 迁移期组件,待冻结,DD-52
@@ -30,3 +30,7 @@ pydantic（含 pydantic-core）,服务层请求与响应的校验及 OpenAPI 生
 PyJWT,服务层校验 Keycloak 签发的访问令牌（venv-svc）,L1,MIT,是,社区,2011,Python 库 · 直接 import,宽松许可可 import,低风险,2.15.1,DD-99
 cryptography（含 cffi、pycparser）,PyJWT 校验 RS256 签名所需（venv-svc）,L1,Apache-2.0 或 BSD-3-Clause（cffi MIT · pycparser BSD-3-Clause）,是,社区（PyCA）,2013,Python 库 · 直接 import · 轮子自带 OpenSSL（Apache 2.0）,宽松许可可 import,低风险,50.0.2,DD-99
 opentelemetry-api,FastAPI 新版引入的依赖（venv-svc，本方不调用）,L1,Apache-2.0,是,CNCF（OpenTelemetry）,2019,Python 库 · 间接依赖,宽松许可,低风险,1.45.2,DD-99
+Ant Design（含 @ant-design 与 @rc-component 各包）,门户的组件库（含从右至左与阿语语言包；样式构建时导出为静态文件）,L5,MIT,是,Ant Group 与社区,2015,前端库 · 直接引用 · 随门户分发,宽松许可可引用,低风险,6.7.2,DD-102
+IBM Plex Sans · IBM Plex Sans Arabic（@fontsource 包）,门户字体（拉丁与阿语），随门户打入，不引用外网,L5,OFL-1.1,是,IBM,2017,字体文件 · 随门户分发,字体许可，可随软件分发,低风险,5.3.0,DD-102
+Vite（含 Rolldown 与 lightningcss）,门户的构建工具（打包为静态文件）,L5,MIT（lightningcss 为 MPL-2.0）,是,社区（VoidZero）,2020,构建工具 · 只在构建期，不随产品分发,不随产品分发，产物不受其许可约束,低风险,8.4.0,DD-102
+Node.js,门户构建的运行环境（只在构建机；生产不装，DD-102）,L5,MIT,是,OpenJS 基金会,2009,构建工具 · 只在构建期，不进生产与生产介质,不随产品分发,低风险 · 支持期至 2029-04-30,v26.13.1,DD-102

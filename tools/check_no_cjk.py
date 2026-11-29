@@ -40,7 +40,12 @@ CODE_DIRS = [
 EXCLUDED_DIRS = {
     "test/fake_icp",   # fake ICP interface for development and testing (AS-32), not delivered
 }
-CODE_SUFFIXES = {".yml", ".yaml", ".j2", ".sql", ".py", ".toml", ".cfg", ".ini", ".sh", ".lock", ""}
+CODE_SUFFIXES = {".yml", ".yaml", ".j2", ".sql", ".py", ".toml", ".cfg", ".ini", ".sh", ".lock", "",
+                 # the portal (src/portal, DD-102): its code, styles, page and language files; Chinese never
+                 # appears in the portal's interface either (DD-102: Arabic and English only)
+                 ".ts", ".tsx", ".mjs", ".js", ".css", ".html", ".json"}
+# Generated or installed trees inside the code directories: third-party files, not ours to check
+SKIP_DIR_NAMES = {"__pycache__", "build", "node_modules", "dist", "generated"}
 SKIP_SUFFIXES = {".csv", ".md"}          # data and documents, not code
 
 EXECUTED_DDL = {
@@ -67,7 +72,7 @@ def iter_files():
             continue
         for dirpath, dirnames, filenames in os.walk(path):
             dirnames[:] = [d for d in dirnames
-                           if d not in ("__pycache__", "build") and not d.endswith(".egg-info")
+                           if d not in SKIP_DIR_NAMES and not d.endswith(".egg-info")
                            and os.path.relpath(os.path.join(dirpath, d), ROOT) not in EXCLUDED_DIRS]
             for name in sorted(filenames):
                 rel = os.path.relpath(os.path.join(dirpath, name), ROOT)

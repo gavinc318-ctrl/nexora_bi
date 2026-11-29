@@ -103,7 +103,9 @@
               'roles': ['call_taker', 'dispatcher', 'supervisor', 'admin'],
               'user_attributes': ['agent_no', 'agency_type_code'],
               'svc_client': keycloak_svc_client, 'portal_client': keycloak_portal_client,
-              'portal_redirect_uris': keycloak_portal_redirect_uris, 'password_grant': keycloak_password_grant | bool,
+              'portal_redirect_uris': keycloak_portal_redirect_uris, 'portal_web_origins': keycloak_portal_web_origins,
+              'portal_post_logout_uris': keycloak_portal_post_logout_uris,
+              'password_grant': keycloak_password_grant | bool,
               'users': _test_users | default([])} | to_json }}
       register: _realm
       changed_when: "_realm.stdout_lines | select('match', '^changed: ') | list | length > 0"

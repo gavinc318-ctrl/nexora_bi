@@ -203,6 +203,27 @@ all:
     # the analytic replica's read-only pool for reads (oss911_ro, LD-08), the primary for the audit
     svc_dsn_analytic_read: "host=127.0.0.1 port={{ pgb_listen_port }} dbname={{ pg_database }}_txn"
     svc_dsn_audit_write: "host=127.0.0.1 port={{ pgb_listen_port }} dbname={{ pg_database }}_txn"
+
+    # ---- The portal (DD-102 · step 10 block two, 62-portal.yml) ----
+    # One origin for the portal and the API: HAProxy's HTTP front end routes /v1/ to the service layer and the rest
+    # to the portal's static file program (oss911-portal). Development: plain HTTP on loopback; TLS terminates here
+    # later (LD-07). Keycloak stays on its own origin.
+    portal_http_port: 8000
+    portal_origin: "http://127.0.0.1:{{ portal_http_port }}"
+    portal_listen: 127.0.0.1
+    portal_port: 8091
+    portal_dir: "{{ venv_root }}/portal"           # releases/<source tree hash>/ and the current symlink
+    portal_keep_releases: 3                        # older release directories are removed after a switch
+    # Building the front end (development machine only; production gets the built files, no Node, DD-102). Node is
+    # the LTS line with the longest remaining support when locked: 26 "Lithium", supported until 2029-04-30 (the
+    # nodejs/Release schedule, read 2026-11-29). The checksum is the one from the release's SHASUMS256.txt; the
+    # playbook checks the tarball against this value, not against a file downloaded next to it.
+    portal_build_root: /opt/oss911-build
+    portal_node_version: v26.13.1
+    portal_node_sha256: "5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864"
+    # true: the tarball and npm packages missing from the build materials may be downloaded (needs the internet).
+    # false: build only from the build materials package (portal_build_root/materials), fail on anything missing.
+    portal_build_fetch: true
     # Runtime configuration of the ingestion program (LD-01 2.5), written by 30-python.yml into /etc/oss911.
     # The database is reached through pgBouncer's session pool (DD-85: the advisory lock lives in the session).
     ingest_db_host: 127.0.0.1
@@ -328,7 +349,11 @@ all:
     keycloak_realm: oss911
     keycloak_svc_client: oss911-svc
     keycloak_portal_client: oss911-portal
-    keycloak_portal_redirect_uris: ["http://127.0.0.1/*"]
+    # The portal's browser flow returns to exactly this path (oss911_svc.portal CALLBACK_PATH); token calls come
+    # from the portal's origin (CORS). The password grant below is for the command-line tests only
+    keycloak_portal_redirect_uris: ["{{ portal_origin }}/auth/callback"]
+    keycloak_portal_web_origins: ["{{ portal_origin }}"]
+    keycloak_portal_post_logout_uris: ["{{ portal_origin }}/"]
     # The password grant lets the development tests log in from the command line. Never in production: people log
     # in through the portal's browser flow only (OAuth 2.0 security BCP).
     keycloak_password_grant: true

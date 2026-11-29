@@ -1,0 +1,21 @@
+.page {
+  min-height: 100vh;
+}
+.page-header {
+  display: flex;
+  align-items: center;
+}
+.page-title.ant-typography {
+  margin: 0;
+  color: #fff;
+}
+.page-content {
+  width: 100%;
+  max-width: var(--oss911-page-max-width);
+  margin: 0 auto;
+  padding: 24px 16px;
+  box-sizing: border-box;
+}
+.page-footer {
+  text-align: center;
+}

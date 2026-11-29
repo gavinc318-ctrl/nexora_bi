@@ -45,3 +45,38 @@ listen pg_primary
 {% for h in haproxy_backends %}
     server {{ h.name }} {{ h.addr }} check inter 2s fall 2 rise 2 on-marked-down shutdown-sessions
 {% endfor %}
+{% if portal_http_port is defined %}
+
+# ---- The portal's single origin (DD-102 · 62-portal.yml) ----
+# The browser sees one origin: /v1/ goes to the query API, everything else to the portal's static file program.
+# So the front end never calls the API cross-origin (no CORS on the API), and the API's address is not configuration
+# of the front end. Development: plain HTTP on loopback. Production terminates TLS here (LD-07) and binds the
+# service address; both backends stay on loopback behind it.
+# HTTP time scale here, unlike the database sections above: a query is limited to 10 s by the service (DD-99).
+frontend portal_http
+    mode http
+    bind {{ portal_listen }}:{{ portal_http_port }}
+    option httplog
+    timeout client 60s
+    timeout http-request 10s
+    # Requests outside what the two programs answer are cut here, before reaching either
+    http-request deny deny_status 405 unless METH_GET or METH_HEAD or { method POST } { path_beg /v1/ }
+    # The client's address travels to the API in X-Forwarded-For (its audit does not record addresses yet, LD-07)
+    option forwardfor
+    use_backend svc_http if { path_beg /v1/ } || { path /v1 }
+    default_backend portal_static
+
+backend svc_http
+    mode http
+    timeout server 60s
+    # A TCP check: an HTTP probe of the API would be refused (no token) and logged by the service every few seconds
+    server svc {{ svc_listen }}:{{ svc_port }} check inter 5s
+
+backend portal_static
+    mode http
+    timeout server 60s
+    # The runtime settings: answered only by a program that found its release (it logs no access lines)
+    option httpchk GET /config.json
+    http-check expect status 200
+    server portal {{ portal_listen }}:{{ portal_port }} check inter 5s
+{% endif %}

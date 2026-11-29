@@ -1,0 +1,481 @@
+# 62-portal -- the portal: build the front end, check its licences, install the static files, serve them behind one
+# origin with the query API (DD-102 · step 10 block two)
+#
+# Prerequisites: 60-svc (venv-svc holds the oss911-portal program: oss911-svc 0.4.0 or later) · 21-connection
+# (HAProxy's portal_http front end) · 23-keycloak-realm (the portal client: PKCE S256, its redirect URI).
+#
+# * Built from the commit, not the working tree: the source is `git archive HEAD` of src/portal, and uncommitted
+#   changes there stop the playbook. A release is named by the git tree hash of src/portal, so the same source is the
+#   same release directory and a second run builds nothing (changed=0).
+# * Built by the unprivileged system account oss911build in portal_build_root/work, never as root and never in the
+#   repository: a front-end build runs thousands of third-party files. npm runs with --ignore-scripts (.npmrc).
+# * Node is installed only here, on the build machine, from a tarball checked against the inventory's checksum.
+#   Production gets the built files only (DD-102).
+# * The npm cache is one directory per package-lock.json (named by its hash), so it holds exactly one lock's packages
+#   and no history. With portal_build_fetch it is filled from the registry first; the build itself always runs with
+#   npm ci --offline, which proves the cache is complete before it is packed.
+# * The build materials package (DD-102 note 2026-11-25: Node tarball and npm cache, with checksums and a list file,
+#   delivered with the source; not in infra/artifacts/MANIFEST.md, not on the production media):
+#   portal_build_root/packages/oss911-portal-build-materials-<lock hash>.tar, its .sha256 next to it, and inside it
+#   BUILD-MATERIALS.txt. Rebuilding offline from it: runbook 24.
+# * npm run build fails the playbook on: TypeScript errors; a licence outside the two lists or a package without a
+#   licence (scripts/licenses.mjs); a committed compliance/portal-npm-licenses.csv that differs from the build.
+# * Verification as the browser reaches it, through HAProxy: the page and its security headers, the runtime
+#   settings, the notices, a hashed asset, an application route, and /v1/me reaching the API (401).
+
+- name: Portal
+  hosts: all
+  gather_facts: false   # no facts used (same reasoning as 40-schema.yml)
+  become: true
+
+  vars:
+    oss911_etc: /etc/oss911
+    repo: "{{ playbook_dir | dirname | dirname }}"
+    build_user: oss911build
+    node_name: "node-{{ portal_node_version }}-linux-x64"
+    node_tarball: "{{ portal_build_root }}/materials/{{ node_name }}.tar.xz"
+    node_home: "{{ portal_build_root }}/{{ node_name }}"
+    kc_realm_url: "http://127.0.0.1:{{ keycloak_http_port }}/realms/{{ keycloak_realm }}"
+
+  tasks:
+
+    # Checked first: a build takes minutes and is useless without the program that serves it
+    - name: Check that the installed service package has the portal program
+      ansible.builtin.command:
+        cmd: "{{ venv_root }}/venv-svc/bin/python -c 'import oss911_svc.portal'"
+      register: _haveprog
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Assert the portal program is installed
+      ansible.builtin.assert:
+        that:
+          - _haveprog.rc == 0
+        fail_msg: "venv-svc has no oss911_svc.portal: run 60-svc.yml first (oss911-svc 0.4.0 or later)"
+        success_msg: "oss911_svc.portal present in venv-svc"
+
+    # ========== The source ==========
+    - name: Read the tree hash of src/portal at HEAD (control node)
+      ansible.builtin.command:
+        cmd: git -C {{ repo }} rev-parse HEAD:src/portal
+      delegate_to: localhost
+      become: false
+      register: _tree
+      changed_when: false
+      check_mode: false
+
+    - name: Look for uncommitted changes in the portal's source and licence list (control node)
+      ansible.builtin.command:
+        cmd: git -C {{ repo }} status --porcelain -- src/portal compliance/portal-npm-licenses.csv
+      delegate_to: localhost
+      become: false
+      register: _dirty
+      changed_when: false
+      check_mode: false
+
+    - name: Assert the portal's source is committed
+      ansible.builtin.assert:
+        that:
+          - _dirty.stdout | trim == ''
+        fail_msg: |-
+          Uncommitted changes in the portal's source; the build takes the commit, so they would not be in it:
+          {{ _dirty.stdout }}
+          Commit them (or stash them) and run again.
+        success_msg: "src/portal at tree {{ _tree.stdout[:12] }} is committed"
+
+    - name: Name this release
+      ansible.builtin.set_fact:
+        portal_id: "{{ _tree.stdout[:12] }}"
+        release_dir: "{{ portal_dir }}/releases/{{ _tree.stdout[:12] }}"
+        work_dir: "{{ portal_build_root }}/work/{{ _tree.stdout[:12] }}"
+
+    - name: Check whether this release is built
+      ansible.builtin.stat:
+        path: "{{ release_dir }}/index.html"
+      register: _built
+
+    # ========== Build (only when this release is not built yet) ==========
+    - name: Build the release
+      when: not _built.stat.exists
+      block:
+
+        - name: Create the build account
+          ansible.builtin.user:
+            name: "{{ build_user }}"
+            system: true
+            shell: /usr/sbin/nologin
+            home: "{{ portal_build_root }}/home"
+            create_home: true
+
+        - name: Create the build directories
+          ansible.builtin.file:
+            path: "{{ item.path }}"
+            state: directory
+            owner: "{{ item.owner }}"
+            group: "{{ item.owner }}"
+            mode: "0755"
+          loop:
+            - { path: "{{ portal_build_root }}", owner: root }
+            - { path: "{{ portal_build_root }}/materials", owner: root }
+            - { path: "{{ portal_build_root }}/packages", owner: root }
+            - { path: "{{ portal_build_root }}/work", owner: "{{ build_user }}" }
+            - { path: "{{ portal_dir }}/releases", owner: root }
+
+        - name: Check for the Node tarball in the build materials
+          ansible.builtin.stat:
+            path: "{{ node_tarball }}"
+            checksum_algorithm: sha256
+          register: _node_tar
+
+        - name: Download the Node tarball (network, only with portal_build_fetch)
+          ansible.builtin.get_url:
+            url: "https://nodejs.org/dist/{{ portal_node_version }}/{{ node_name }}.tar.xz"
+            dest: "{{ node_tarball }}"
+            checksum: "sha256:{{ portal_node_sha256 }}"
+            owner: root
+            group: root
+            mode: "0644"
+          when: not _node_tar.stat.exists and portal_build_fetch | bool
+          register: _node_dl
+
+        - name: Re-read the Node tarball
+          ansible.builtin.stat:
+            path: "{{ node_tarball }}"
+            checksum_algorithm: sha256
+          register: _node_tar
+
+        # get_url checks the checksum only when it downloads; a tarball that was already there (from a materials
+        # package) is checked here, every time
+        - name: Assert the Node tarball is there and is the one the inventory names
+          ansible.builtin.assert:
+            that:
+              - _node_tar.stat.exists
+              - _node_tar.stat.checksum == portal_node_sha256
+            fail_msg: >-
+              {{ node_tarball }} is {{ 'missing' if not _node_tar.stat.exists else 'not the expected file (sha256 '
+              ~ _node_tar.stat.checksum ~ ')' }}. Offline: unpack the build materials package into
+              {{ portal_build_root }}/materials (runbook 24); online: run with -e portal_build_fetch=true.
+            success_msg: "{{ node_name }}.tar.xz, sha256 as in the inventory"
+
+        - name: Unpack Node
+          ansible.builtin.unarchive:
+            src: "{{ node_tarball }}"
+            dest: "{{ portal_build_root }}"
+            remote_src: true
+            owner: root
+            group: root
+            creates: "{{ node_home }}/bin/node"
+
+        - name: Remove a previous build tree of this release
+          ansible.builtin.file:
+            path: "{{ work_dir }}"
+            state: absent
+
+        - name: Create the build tree
+          ansible.builtin.file:
+            path: "{{ work_dir }}"
+            state: directory
+            owner: "{{ build_user }}"
+            group: "{{ build_user }}"
+            mode: "0755"
+
+        # As root (git refuses another user's repository without safe.directory), into the build tree, then handed
+        # to the build account. The licence list travels along at its repository path: the build compares with it
+        - name: Export the committed source into the build tree
+          ansible.builtin.shell:
+            cmd: >-
+              set -o pipefail &&
+              git -c safe.directory={{ repo | realpath }} -C {{ repo }} archive --format=tar HEAD
+              src/portal compliance/portal-npm-licenses.csv
+              | tar -x --no-same-owner -C {{ work_dir }} &&
+              chown -R {{ build_user }}:{{ build_user }} {{ work_dir }}
+            executable: /bin/bash
+
+        - name: Hash package-lock.json (names the npm cache and the materials package)
+          ansible.builtin.stat:
+            path: "{{ work_dir }}/src/portal/package-lock.json"
+            checksum_algorithm: sha256
+          register: _lock
+
+        - name: Name the npm cache
+          ansible.builtin.set_fact:
+            npm_cache: "{{ portal_build_root }}/materials/npm-cache-{{ _lock.stat.checksum[:12] }}"
+            materials_pkg: "{{ portal_build_root }}/packages/oss911-portal-build-materials-{{ _lock.stat.checksum[:12] }}.tar"
+
+        # Recursively: a cache unpacked from a materials package arrives owned by root
+        - name: Create the npm cache directory (owned by the build account)
+          ansible.builtin.file:
+            path: "{{ npm_cache }}"
+            state: directory
+            owner: "{{ build_user }}"
+            group: "{{ build_user }}"
+            recurse: true
+
+        - name: Fill the npm cache from the registry (network, only with portal_build_fetch)
+          ansible.builtin.command:
+            cmd: npm ci --cache {{ npm_cache }} --prefer-offline --no-progress
+            chdir: "{{ work_dir }}/src/portal"
+          become_user: "{{ build_user }}"
+          environment: &npm_env
+            PATH: "{{ node_home }}/bin:/usr/bin:/bin"
+            HOME: "{{ portal_build_root }}/home"
+          when: portal_build_fetch | bool
+
+        - name: Install the dependencies from the cache only
+          ansible.builtin.shell:
+            cmd: rm -rf node_modules && npm ci --cache {{ npm_cache }} --offline --no-progress
+            chdir: "{{ work_dir }}/src/portal"
+          become_user: "{{ build_user }}"
+          environment: *npm_env
+          register: _npm_ci
+          failed_when: false
+
+        - name: Assert the dependencies installed without the network
+          ansible.builtin.assert:
+            that:
+              - _npm_ci.rc == 0
+            fail_msg: |-
+              npm ci --offline failed: the npm cache {{ npm_cache }} lacks packages of this package-lock.json.
+              {{ (_npm_ci.stderr | default('')).splitlines()[-15:] | join('\n') }}
+              Offline: the build materials package for this lock (runbook 24); online: -e portal_build_fetch=true.
+            success_msg: "Dependencies installed from {{ npm_cache }} alone"
+
+        - name: Build, type-check and scan the licences (npm run build)
+          ansible.builtin.command:
+            cmd: npm run build
+            chdir: "{{ work_dir }}/src/portal"
+          become_user: "{{ build_user }}"
+          environment: *npm_env
+          register: _npm_build
+          failed_when: false
+
+        - name: Assert the build passed
+          ansible.builtin.assert:
+            that:
+              - _npm_build.rc == 0
+            fail_msg: |-
+              npm run build failed (TypeScript, the bundle, or the licence scan):
+              {{ ((_npm_build.stdout | default('')) ~ '\n' ~ (_npm_build.stderr | default(''))).splitlines()[-25:] | join('\n') }}
+              A "licenses:" line: a licence outside the lists stops the build (LD-09); a differing list means
+              compliance/portal-npm-licenses.csv was not regenerated with the change (npm run licenses:write).
+            success_msg: "{{ (_npm_build.stdout_lines | select('match', '^licenses: ') | list | last) | default('built') }}"
+
+        - name: Install the built files as the release
+          ansible.builtin.copy:
+            src: "{{ work_dir }}/src/portal/dist/"
+            dest: "{{ release_dir }}/"
+            remote_src: true
+            owner: root
+            group: root
+            mode: "0644"
+            directory_mode: "0755"
+
+        - name: Record where the release came from (outside the served directory)
+          ansible.builtin.copy:
+            dest: "{{ portal_dir }}/releases/{{ portal_id }}.source"
+            owner: root
+            group: root
+            mode: "0644"
+            content: |
+              tree {{ _tree.stdout }}
+              package-lock sha256 {{ _lock.stat.checksum }}
+              node {{ portal_node_version }} sha256 {{ portal_node_sha256 }}
+              {{ _npm_build.stdout_lines | select('match', '^licenses: ') | list | last | default('') }}
+
+        - name: Write the build materials list
+          ansible.builtin.copy:
+            dest: "{{ npm_cache }}.BUILD-MATERIALS.txt"
+            owner: root
+            group: root
+            mode: "0644"
+            content: |
+              OSS911 BI portal: build materials (DD-102 note 2026-11-25)
+
+              What rebuilding the front end needs besides the source: the Node tarball and the npm packages of one
+              package-lock.json. Not part of the delivered system: not in infra/artifacts/MANIFEST.md and not on the
+              production media; delivered with the source. How to use it: infra/runbook/24-portal.md.
+
+              {{ node_name }}.tar.xz
+                sha256 {{ portal_node_sha256 }}
+                from https://nodejs.org/dist/{{ portal_node_version }}/ (SHASUMS256.txt of that release)
+                LTS line 26 "Lithium", supported until 2029-04-30
+              npm-cache-{{ _lock.stat.checksum[:12] }}/
+                the npm cache of package-lock.json sha256 {{ _lock.stat.checksum }}
+                each package is checked by npm against the integrity (sha512) recorded in that lock file;
+                complete: the release {{ portal_id }} was built from it with npm ci --offline
+              package-lock.json, .npmrc
+                copies of the lock file and the npm settings the cache belongs to
+
+        - name: Pack the build materials package
+          ansible.builtin.shell:
+            cmd: >-
+              set -o pipefail && mkdir -p "$t" &&
+              cp {{ work_dir }}/src/portal/package-lock.json {{ work_dir }}/src/portal/.npmrc {{ npm_cache }}.BUILD-MATERIALS.txt "$t" &&
+              tar -cf {{ materials_pkg }}.part
+              -C {{ portal_build_root }}/materials {{ node_name }}.tar.xz npm-cache-{{ _lock.stat.checksum[:12] }}
+              -C "$t" package-lock.json .npmrc BUILD-MATERIALS.txt &&
+              mv {{ materials_pkg }}.part {{ materials_pkg }} &&
+              (cd {{ portal_build_root }}/packages && sha256sum {{ materials_pkg | basename }} > {{ materials_pkg | basename }}.sha256)
+            executable: /bin/bash
+            creates: "{{ materials_pkg }}"
+          environment:
+            t: "{{ work_dir }}/pack"
+
+        - name: Remove the build tree
+          ansible.builtin.file:
+            path: "{{ work_dir }}"
+            state: absent
+
+    # ========== Install and serve ==========
+    - name: Point current at this release
+      ansible.builtin.file:
+        src: "{{ release_dir }}"
+        dest: "{{ portal_dir }}/current"
+        state: link
+        owner: root
+        group: root
+        force: true
+      register: _current
+
+    - name: Write the portal's settings (non-secret)
+      ansible.builtin.copy:
+        dest: "{{ oss911_etc }}/portal.conf"
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by infra/playbooks/62-portal.yml, do not edit by hand. Settings of the portal's static file
+          # program (src/svc/src/oss911_svc/portal.py); nothing secret.
+          PORTAL_ROOT={{ portal_dir }}/current
+          PORTAL_OIDC_AUTHORITY={{ kc_realm_url }}
+          PORTAL_OIDC_CLIENT={{ keycloak_portal_client }}
+      register: _conf
+
+    - name: Deploy the systemd unit
+      ansible.builtin.template:
+        src: ../files/systemd/oss911-portal.service.j2
+        dest: /etc/systemd/system/oss911-portal.service
+        owner: root
+        group: root
+        mode: "0644"
+      register: _unit
+
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: _unit.changed
+
+    # The program resolves the release directory once at start: a new release is a restart
+    - name: Enable and (re)start the portal
+      ansible.builtin.systemd_service:
+        name: oss911-portal
+        enabled: true
+        state: "{{ 'restarted' if _current.changed or _conf.changed or _unit.changed else 'started' }}"
+
+    - name: Find the release directories
+      ansible.builtin.find:
+        paths: "{{ portal_dir }}/releases"
+        file_type: directory
+      register: _releases
+
+    - name: Remove release directories beyond the newest {{ portal_keep_releases }}
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: >-
+        {{ (_releases.files | sort(attribute='mtime', reverse=true) | map(attribute='path')
+            | reject('equalto', release_dir) | list)[(portal_keep_releases | int) - 1:] }}
+
+    - name: Remove the source records of removed releases
+      ansible.builtin.file:
+        path: "{{ item }}.source"
+        state: absent
+      loop: >-
+        {{ (_releases.files | sort(attribute='mtime', reverse=true) | map(attribute='path')
+            | reject('equalto', release_dir) | list)[(portal_keep_releases | int) - 1:] }}
+
+    # ========== Verification, through HAProxy, as the browser ==========
+    - name: Wait for the portal program to listen
+      ansible.builtin.wait_for:
+        host: "{{ portal_listen }}"
+        port: "{{ portal_port }}"
+        timeout: 30
+      failed_when: false
+
+    - name: Fetch the page through the single origin
+      ansible.builtin.uri:
+        url: "{{ portal_origin }}/"
+        return_content: true
+      register: _page
+      retries: 10
+      delay: 2
+      until: _page.status | default(0) == 200
+      failed_when: false
+
+    - name: Assert the page and its security headers
+      ansible.builtin.assert:
+        that:
+          - _page.status | default(0) == 200
+          - "'script-src \\'self\\'' in (_page.content_security_policy | default(''))"
+          - "'style-src \\'self\\'' in (_page.content_security_policy | default(''))"
+          - "'unsafe-inline' not in (_page.content_security_policy | default(''))"
+          - "(_page.cache_control | default('')) == 'no-cache'"
+          - "(_page.x_content_type_options | default('')) == 'nosniff'"
+          - _page.content | default('') is search('<script type=\"module\"[^>]* src=\"/assets/index-[^\"]+[.]js\"')
+        fail_msg: >-
+          {{ portal_origin }}/ answered {{ _page.status | default('nothing') }}
+          (CSP: {{ _page.content_security_policy | default('none') }}). Nothing on {{ portal_origin }}: HAProxy has no
+          portal_http front end yet (run 21-connection.yml). 503: a backend is down
+          (journalctl -u oss911-portal -n 40; systemctl status oss911-svc).
+        success_msg: "{{ portal_origin }}/ serves the portal with a strict CSP (no inline script or style)"
+
+    - name: Fetch the runtime settings, the notices, the main script and an application route
+      ansible.builtin.uri:
+        url: "{{ portal_origin }}{{ item }}"
+        return_content: true
+        status_code: [200, 404]
+      loop:
+        - /config.json
+        - /third-party-notices.txt
+        - "{{ _page.content | regex_search('/assets/index-[^\"]+[.]js') }}"
+        - /reports/R-01
+      register: _files
+      changed_when: false
+
+    - name: Assert what each answered
+      ansible.builtin.assert:
+        that:
+          - _files.results[0].status == 200
+          - _files.results[0].json.oidc.authority == kc_realm_url
+          - _files.results[0].json.oidc.client_id == keycloak_portal_client
+          - _files.results[0].json.api_base == '/v1'
+          - _files.results[1].status == 200
+          - "'antd ' in _files.results[1].content"
+          - _files.results[2].status == 200
+          - _files.results[2].cache_control == 'public, max-age=31536000, immutable'
+          - _files.results[3].status == 200
+          - _files.results[3].content is search('<div id=\"root\">')
+        fail_msg: >-
+          Got: config {{ _files.results[0].status }} {{ _files.results[0].json | default('') }};
+          notices {{ _files.results[1].status }}; script {{ _files.results[2].status }}
+          {{ _files.results[2].cache_control | default('') }}; route {{ _files.results[3].status }}
+        success_msg: "Runtime settings, third-party notices, an immutable asset and an application route as expected"
+
+    - name: Call the API through the single origin, without a token
+      ansible.builtin.uri:
+        url: "{{ portal_origin }}/v1/me"
+        status_code: [401]
+      register: _api
+      failed_when: false
+
+    - name: Assert /v1/ reaches the query API
+      ansible.builtin.assert:
+        that:
+          - _api.status | default(0) == 401
+          - (_api.json | default({})).error | default('') == 'unauthenticated'
+        fail_msg: >-
+          {{ portal_origin }}/v1/me answered {{ _api.status | default('nothing') }}, expected 401 unauthenticated
+          from the query API. 404 with "API paths are not served by the portal": HAProxy sends /v1/ to the portal
+          (21-connection.yml not run since the front end was added). 503: oss911-svc is down.
+        success_msg: "{{ portal_origin }}/v1/ reaches the query API (401 without a token)"

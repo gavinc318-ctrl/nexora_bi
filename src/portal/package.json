@@ -1,0 +1,36 @@
+{
+  "name": "oss911-portal",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OSS911 BI portal: static front end over the service layer (DD-102)",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": "26.13.1",
+    "npm": "11.20.0"
+  },
+  "scripts": {
+    "antd-css": "node scripts/antd-css.mjs",
+    "typecheck": "tsc --noEmit -p .",
+    "bundle": "vite build",
+    "licenses": "node scripts/licenses.mjs --check",
+    "licenses:write": "node scripts/licenses.mjs --write",
+    "build": "npm run antd-css && npm run typecheck && npm run bundle && npm run licenses"
+  },
+  "dependencies": {
+    "@ant-design/cssinjs": "2.1.2",
+    "@fontsource/ibm-plex-sans": "5.3.0",
+    "@fontsource/ibm-plex-sans-arabic": "5.3.0",
+    "antd": "6.7.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@ant-design/static-style-extract": "2.1.0",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.0"
+  }
+}

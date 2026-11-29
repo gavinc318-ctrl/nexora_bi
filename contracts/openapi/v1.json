@@ -1023,7 +1023,7 @@
   "info": {
     "description": "Metrics by dimensions over the published mart tables (DD-99 · LD-04 3.5). Every response or refusal is audited; refusals carry their own error code.",
     "title": "OSS911 BI query API",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "openapi": "3.1.0",
   "paths": {

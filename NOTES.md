@@ -2966,3 +2966,69 @@ R-01 的样板行原写有班次与坐席组两个维度，话务 mart 现在没
 
 **下一步**：Gavin 部署（runbook 23，含 22 补丁二）；我接着做第 ② 块（前端工程、Node 锁定、许可扫描、分流），其中 CSP 与
 Ant Design 运行时注入样式的冲突先验证。
+
+## 2026-11-29 开发机：第 10 步第 ② 块已实现——前端工程、Node 锁定、许可扫描与声明文件、CSP、同源分流、62 剧本；待真机部署
+
+部署步骤见 `infra/runbook/24-portal.md`（21 → 23 → 60 → 62）。门户页面还只是占位页，登录与报表页是第 ③ 块。
+
+**做了什么**
+- `src/portal`：Vite 8 + React 19 + TypeScript 7 + Ant Design 6，版本全部写死，`package-lock.json` 入库；`.npmrc` 禁止依赖的安装脚本。
+  ECharts、i18next、oidc-client-ts 在第 ③ 块用到时再加，并同时登记
+- 许可扫描 `scripts/licenses.mjs`（构建的一部分）：锁文件 140 个包全查（含未安装的其他平台包），按打包器给出的模块清单判定是否随产品分发
+  （31 个，全是 MIT 与 OFL-1.1）。结果 `compliance/portal-npm-licenses.csv`，构建结果与它不一致即失败。
+  构建时生成 `third-party-notices.txt` 随静态文件交付，页脚有入口
+- 静态文件进程：服务层包 0.4.0 加 `oss911_svc.portal`（Starlette，不新增组件），systemd 单元 `oss911-portal`（DynamicUser，只读），127.0.0.1:8091
+- HAProxy 加 HTTP 前端 127.0.0.1:8000：`/v1/` → 服务层，其余 → 门户；Keycloak 门户 client 改 PKCE S256 必须、回调地址精确到 `/auth/callback`
+- 剧本 62-portal：构建账户 `oss911build` 从 `git archive HEAD` 构建 → 许可扫描 → 装入 `/opt/oss911/portal/releases/<树哈希>` →
+  `current` 链接 → 起服务 → 经 HAProxy 验证；同一源码第二遍不构建（changed=0）
+- 构建物料包：`/opt/oss911-build/packages/oss911-portal-build-materials-<锁文件哈希>.tar` 与 `.sha256`，包内清单 `BUILD-MATERIALS.txt`
+
+**CSP 与 Ant Design：已解决，未放宽策略**
+策略为 `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' <Keycloak 的源>; …`，
+无 `unsafe-inline`。做法：
+1. 构建时按同一份主题令牌（`src/theme/tokens.json`）把全部组件样式导出为静态 CSS（`@ant-design/static-style-extract`，只在构建期用）
+2. 运行时开 Ant Design 6 的零运行时模式（组件不再生成样式）；它仍会注册主题的 CSS 变量，这部分经 `StyleProvider` 的公开参数
+   `container` 导向一个**不挂进文档**的元素——未挂进文档的 `<style>` 不被解析，既不生效也不触发策略
+
+用 Chromium 实测（无头，严格 CSP，切换方向、下拉、日期范围、提示、消息、表格、图表悬停）：`<style>` 注入为 0。
+另有三处来源，处置如下：
+- ECharts 的 HTML 提示框会写 `style` 属性：用 `renderMode: 'richText'`（画在画布上），第 ③ 块照此
+- Modal / Drawer 锁背景滚动时插 `<style>`：门户不用这两个组件
+- **表格挂载时测一次滚动条宽度**会插一条只含 `::-webkit-scrollbar {}` 的 `<style>`，被拒后退回原生测量，结果相同（门户不自定义滚动条）。
+  这是剩下唯一一处被拒的注入；第 ④ 块的端到端测试把它作为唯一允许的例外精确匹配，其余任何 CSP 报错即失败
+
+占位页经真实门户进程与 CSP 头实测：违规 0，IBM Plex 字体已加载，请求无 4xx。
+
+**自定（12 项）**
+1. **Node 取 v26.13.1，不是 24**：官方日程 26「Lithium」2026-10-28 进入长期支持，维护到 2029-04-30；24 到 2028-04-30。
+   Mac 侧记的「24 是现行」在 10 月底已过时。合同期八年，期间至少要换两次，做法写在 runbook 24
+2. CSP 的 `connect-src` 含 Keycloak 的源（令牌端点必须跨源调用；授权跳转是整页导航，不受 CSP 约束）。这是 DD-102 注第七条说的「Keycloak 一处」
+3. 构建以无特权的 `oss911build` 账户、在 `/opt/oss911-build/work` 里、从 `git archive HEAD` 做，不在仓库、不以 root；`src/portal` 有未提交改动即停
+4. npm 缓存按锁文件哈希一版一个目录，不沉积历史；有网时先填缓存，构建本身一律 `npm ci --offline`——物料包打包前已被证明够用
+5. 物料包放 `/opt/oss911-build/packages/`，清单文件叫 `BUILD-MATERIALS.txt`（包内，生成）；钉死的值在 inventory（Node 的 sha256，取自官方
+   SHASUMS256.txt）与 `package-lock.json`（每个包的 sha512）。缓存只含 linux-x64 平台包
+6. 两个随包分发的 MIT 包没带许可文件（`@ant-design/icons-svg`、`is-mobile`），扫描如实拦下；从上游仓库取原文放
+   `src/portal/licenses-supplement/`、注明出处与取用日期，声明文件用它
+7. 前端的运行时配置由门户进程从 `/etc/oss911/portal.conf` 生成 `/config.json`（realm、client、API 路径）：一次构建可用于各环境
+8. 发布目录按 `src/portal` 的 git 树哈希命名；门户进程启动时解析一次 `current`，换版即重启（不会一个进程拼两版的页面与资源）；保留最近 3 版
+9. HAProxy：服务层后端用 TCP 健康检查（HTTP 探 `/v1/me` 每次都被拒并在服务层日志留一行）；门户后端探 `/config.json`；方法只放 GET、HEAD
+   与 `/v1/` 的 POST；带 `X-Forwarded-For`
+10. 主题色 `#1f4e79`、圆角 4，字体令牌 `--oss911-font-family`（`src/theme/tokens.css` 与 `typeface.ts` 两个文件）。字体经代码引入而非 CSS `@import`：
+    后者会被内联、不进模块清单，许可扫描就看不出字体随产品分发
+11. 组件清单：Superset 标「未采用」并在 `弃用与不选组件.csv` 加一行（理由取自 DD-102）；React、TypeScript 填版本；新增 Ant Design、IBM Plex 字体、Vite、Node.js
+12. `tools/check_no_cjk.py` 覆盖门户的 `.ts .tsx .mjs .js .css .html .json`，并跳过 `node_modules`、`dist`、`generated`（原来会扫进 `node_modules` 里无后缀的 LICENSE 文件）
+
+**需定（2 项）**
+
+| # | 问题 | 建议 |
+| --- | --- | --- |
+| ① | 只在构建期用的包，实际扫出的清单外许可只有一种：**MPL-2.0**（`lightningcss` 及其 11 个平台包，Vite 的 CSS 处理器）。是否放入构建期清单 | 放入。MPL 是文件级弱 copyleft，只约束它自己的源文件；它不随产品分发，产物（CSS）不受其约束；不属 GPL 类。现已按此写入脚本，不同意就删一行，构建即停 |
+| ② | 经 HAProxy 后服务层看到的来源地址都是 127.0.0.1；审计（`audit.access_log`）现在本来也不记来源地址。LD-07 是否要求审计记来源 IP | 若要求：服务层只信任来自本机这一跳的 `X-Forwarded-For`，审计加一列。第 ③ 块顺手做；不要求则维持现状 |
+
+**第 ① 块的五项需定仍待答复**（见上节：M-C15、R-21、R-05 三处缺指标编码；目标线；编码维度的成员名）。
+
+**第 ④ 块的预告**：Playwright 的 Chromium 在开发机缺十个系统库（`libatk1.0-0t64` 等）。我这次是把 deb 解到临时目录验证的；
+第 ④ 块需要 Gavin 用 apt 装上（开发工具链，不进 MANIFEST），到时给命令。
+
+**测试**：门户进程单元测试 12 项；服务层不依赖库的 40 项通过。服务层的库测试这次没跑——我的临时库数据文件被系统清理掉了一部分；
+这次服务层只新增 portal 模块、改版本号，未动查询路径，60 在真机上会照常跑探针。

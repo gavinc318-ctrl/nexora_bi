@@ -1,4 +1,5 @@
-# Service layer: the query API (DD-99 · LD-04 3.5 · LD-07 chapter 2)
+# Service layer: the query API (DD-99 · LD-04 3.5 · LD-07 chapter 2), and the portal's static file program
+# (oss911_svc.portal, DD-102; same package and venv, its own systemd unit, run by 62-portal.yml)
 #
 # Installed into its own /opt/oss911/venv-svc, offline, by infra/playbooks/30-python.yml: dependencies follow
 # infra/svc-requirements.lock in the repository (DD-69 · DD-83), the build uses the setuptools from that lock.
@@ -13,7 +14,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "oss911-svc"
-version = "0.3.0"
+version = "0.4.0"
 description = "OSS911 BI service layer: the query API over the mart tables"
 requires-python = ">=3.12"
 dependencies = [

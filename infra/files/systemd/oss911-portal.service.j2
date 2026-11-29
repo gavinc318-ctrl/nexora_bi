@@ -1,0 +1,29 @@
+# Managed by infra/playbooks/62-portal.yml, do not edit by hand
+# The portal's static files (DD-102): the built front end and its runtime settings, behind HAProxy's portal_http.
+# Settings from /etc/oss911/portal.conf (non-secret; src/svc/src/oss911_svc/portal.py). It needs no account of its
+# own and no secret: a transient user, read-only everywhere.
+[Unit]
+Description=OSS911 BI portal static files (dev)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+DynamicUser=true
+ExecStart={{ venv_root }}/venv-svc/bin/uvicorn --factory oss911_svc.portal:serve --host {{ portal_listen }} --port {{ portal_port }} --no-server-header --no-access-log
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

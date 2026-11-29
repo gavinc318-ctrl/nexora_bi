@@ -4,7 +4,8 @@ Usage:  python3 keycloak_realm.py < spec.json        (standard library only; run
 
 The spec comes on stdin, never on the command line, because it holds passwords:
   {"base_url", "admin_user", "admin_password", "realm", "roles": [...], "user_attributes": [...],
-   "svc_client", "portal_client", "portal_redirect_uris": [...], "password_grant": bool,
+   "svc_client", "portal_client", "portal_redirect_uris": [...], "portal_web_origins": [...],
+   "portal_post_logout_uris": [...], "password_grant": bool,
    "users": [{"username", "password", "roles": [...], "attributes": {name: value}}]}
 
 What it makes (DD-99 · LD-07 chapter 2 · LD-04 3.5):
@@ -14,12 +15,14 @@ What it makes (DD-99 · LD-07 chapter 2 · LD-04 3.5):
     department), declared in the user profile as editable by administrators only: a user who could edit his own
     agent number could read another call taker's rows
   * two clients: svc_client, the service layer itself -- it signs nothing and logs nobody in, it is the audience the
-    service checks (aud); portal_client, public, through which people log in (the portal later; for the
-    development tests also the password grant, password_grant). Its tokens carry svc_client in aud and the two
-    attributes as claims of the same names
+    service checks (aud); portal_client, public, through which people log in: the portal's authorization code flow
+    with PKCE, S256 required (DD-102), back to exactly the registered redirect URIs, token calls allowed from the
+    portal's origin only (web origins, CORS); for the development tests also the password grant, password_grant.
+    Its tokens carry svc_client in aud and the two attributes as claims of the same names
   * the users of the spec (the development test users), each with exactly its listed roles among the four
 Each step reads first and changes only what differs. Output: one line per change ("changed: ..."), then one line
-per verified user ("verified: <user> roles=... agent_no=..."). Exit code 1 with the reason on stderr on any failure.
+for the portal's browser flow ("verified: portal flow ..."), then one line per verified user
+("verified: <user> roles=... agent_no=..."). Exit code 1 with the reason on stderr on any failure.
 """
 
 import base64
@@ -66,6 +69,37 @@ def token_for(base, realm, client, user, password):
 def claims(token):
     payload = token.split(".")[1]
     return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def authorize(base, realm, params):
+    """One authorization request as a browser makes it; (status, Location) without following the redirect."""
+    url = f"{base}/realms/{realm}/protocol/openid-connect/auth?" + urllib.parse.urlencode(params)
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(url, timeout=30) as resp:
+            return resp.status, resp.headers.get("Location", "")
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.headers.get("Location", "")
+
+
+def portal_flow(base, realm, client, redirect_uri):
+    common = {"client_id": client, "response_type": "code", "scope": "openid", "state": "s", "nonce": "n"}
+    status, location = authorize(base, realm, {**common, "redirect_uri": redirect_uri})
+    if not (status in (302, 303) and location.startswith(redirect_uri) and "error=invalid_request" in location):
+        raise Failed(f"verification: {client} accepted an authorization request without PKCE "
+                     f"(HTTP {status}, {location[:120]!r})")
+    challenge = {"code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "code_challenge_method": "S256"}
+    status, _ = authorize(base, realm, {**common, **challenge, "redirect_uri": redirect_uri})
+    if status != 200:
+        raise Failed(f"verification: {client} did not show the login page for a PKCE request (HTTP {status})")
+    status, location = authorize(base, realm, {**common, **challenge, "redirect_uri": "http://attacker.invalid/cb"})
+    if status != 400 or location:
+        raise Failed(f"verification: {client} did not refuse an unregistered redirect URI (HTTP {status})")
+    return f"verified: portal flow {client}: PKCE S256 required, redirect only to {redirect_uri}"
 
 
 def main():
@@ -117,8 +151,13 @@ def main():
             out.append(f"changed: client {client_id} created")
             _, found = call("GET", f"{api}/clients?clientId={urllib.parse.quote(client_id)}", admin)
         current = found[0]
-        if any(current.get(k) != v for k, v in rep.items()):
-            call("PUT", f"{api}/clients/{current['id']}", admin, body={**current, **rep})
+        # attributes are compared and written as a subset: Keycloak keeps many of its own there
+        attrs = rep.get("attributes", {})
+        cur_attrs = current.get("attributes") or {}
+        plain = {k: v for k, v in rep.items() if k != "attributes"}
+        if any(current.get(k) != v for k, v in plain.items()) or any(cur_attrs.get(k) != v for k, v in attrs.items()):
+            call("PUT", f"{api}/clients/{current['id']}", admin,
+                 body={**current, **plain, "attributes": {**cur_attrs, **attrs}})
             out.append(f"changed: client {client_id} settings")
         return current["id"]
 
@@ -128,7 +167,9 @@ def main():
     portal = client(spec["portal_client"], {
         "enabled": True, "publicClient": True, "standardFlowEnabled": True, "implicitFlowEnabled": False,
         "directAccessGrantsEnabled": bool(spec["password_grant"]),
-        "redirectUris": spec["portal_redirect_uris"], "webOrigins": ["+"]})
+        "redirectUris": spec["portal_redirect_uris"], "webOrigins": spec["portal_web_origins"],
+        "attributes": {"pkce.code.challenge.method": "S256",
+                       "post.logout.redirect.uris": "##".join(spec["portal_post_logout_uris"])}})
 
     mappers = {"aud-" + spec["svc_client"]: {
         "protocolMapper": "oidc-audience-mapper",
@@ -186,6 +227,11 @@ def main():
             call("PUT", f"{api}/users/{cur['id']}/reset-password", admin,
                  body={"type": "password", "value": u["password"], "temporary": False})
             out.append(f"changed: user {name} password set")
+
+    # Verification of the portal's browser flow, as the browser starts it: without a PKCE challenge the realm must
+    # refuse; with one, and the registered redirect URI, it must show the login page; with another redirect URI it
+    # must refuse without redirecting anywhere
+    out.append(portal_flow(base, realm, spec["portal_client"], spec["portal_redirect_uris"][0]))
 
     # Verification: log in as each user and read what the service layer will read
     if spec["password_grant"]:

@@ -1,0 +1,20 @@
+/*
+ * Design tokens of the portal (DD-102 note 2026-11-25: the typeface is a token, changing it is one edit here).
+ *
+ * IBM Plex Sans for Latin text and digits, IBM Plex Sans Arabic for Arabic (SIL OFL 1.1, bundled from the
+ * @fontsource packages, so nothing is fetched from outside). Latin comes first: Plex Sans has no Arabic glyphs, so
+ * Arabic falls through to Plex Sans Arabic, and Latin digits keep one shape in both languages.
+ * Ant Design reads the same variable (src/theme/tokens.json, fontFamily), so its components follow.
+ * The font files themselves are imported by typeface.ts; a change of typeface is these two files.
+ */
+
+:root {
+  --oss911-font-family: 'IBM Plex Sans', 'IBM Plex Sans Arabic', sans-serif;
+  --oss911-page-max-width: 1280px;
+}
+
+html,
+body {
+  margin: 0;
+  font-family: var(--oss911-font-family);
+}
