@@ -23,7 +23,7 @@
 
 ## 执行
 
-服务层（0.4.1：指标字典只返回本角色能读的）与门户的源码变了，Keycloak、HAProxy 不用动：
+服务层（0.4.2：指标字典与 `/v1/me` 只回答本角色能读的，查询对读不了、未实现、不存在的指标同一个拒绝）与门户的源码变了，Keycloak、HAProxy 不用动：
 
 ```bash
 sudo -v
@@ -36,7 +36,7 @@ ansible-playbook playbooks/62-portal.yml -e ansible_connection=local -K
 
 | 步骤 | 预期 |
 | --- | --- |
-| 60 | 服务层重装（0.4.1）、OpenAPI 一致、断言照旧全过 |
+| 60 | 服务层重装（0.4.2）、OpenAPI 一致；最后一条验证里 disp1 一行变为 `disp1|403|metric_not_permitted`，断言全过 |
 | 62 | 新的发布目录（`src/portal` 的树哈希变了）；锁文件变了，所以 npm 缓存和物料包都是新的一版（约多 10 MB）。`Assert the build passed` 显示 `licenses: 150 packages, 51 distributed; list matches`；构建里多了 `npm run test`（11 项）；最后四条断言照旧全过 |
 
 ## 在浏览器里看

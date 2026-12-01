@@ -105,6 +105,7 @@
     "inDictionary": "التعريف"
   },
   "error": {
+    "metric_not_permitted": "هذه البيانات غير متاحة لدورك",
     "table_not_permitted": "دورك لا يسمح بقراءة هذه البيانات",
     "report_not_permitted": "هذا التقرير غير متاح",
     "field_not_permitted": "دورك لا يسمح برؤية بعض هذه الحقول",

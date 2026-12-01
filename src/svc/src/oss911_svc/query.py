@@ -25,9 +25,9 @@ from psycopg import sql
 
 from .catalog import Catalog, MartRule, MetricVersion
 from .config import MAX_ROWS, QUERY_TIMEOUT
-from .context import PermissionContext
-from .errors import (DimensionInvalid, IncompatibleGrain, MetricNotImplemented, MetricUnknown, MetricVersionBoundary,
-                     MetricVersionUnknown, RequestInvalid, ResultTooLarge, Timeout)
+from .context import ROLES_SEEING_THE_REGISTRY, PermissionContext
+from .errors import (DimensionInvalid, IncompatibleGrain, MetricNotImplemented, MetricNotPermitted, MetricUnknown,
+                     MetricVersionBoundary, MetricVersionUnknown, RequestInvalid, ResultTooLarge, Timeout)
 
 GRANULARITIES = ("day", "week", "month", "quarter", "year")
 MAX_RANGE_DAYS = 3 * 366
@@ -100,6 +100,16 @@ def resolve_metric(catalog: Catalog, ref: MetricRef, start: dt.date, end: dt.dat
             raise MetricNotImplemented(f"metric {ref.code} version {s.version.version} is registered but not "
                                        f"implemented", metric=ref.code, version=s.version.version)
     return segments
+
+
+def check_metrics_known(catalog: Catalog, codes: list[str], ctx: PermissionContext) -> None:
+    """Before anything else looks at a metric: one that the role may not know of is refused with one answer, whether
+    it is unreadable, not implemented, or not in the registry at all -- else the differing answers map the registry."""
+    if ctx.role in ROLES_SEEING_THE_REGISTRY:
+        return
+    for code in codes:
+        if catalog.readable_rule(code, ctx.role) is None:
+            raise MetricNotPermitted(f"metric {code} is not available to your role", metric=code)
 
 
 def plan_metrics(catalog: Catalog, req: QueryRequest) -> tuple[dict[str, list[Segment]], MartRule]:
@@ -235,6 +245,7 @@ def mart_columns(conn, rule: MartRule) -> set[str]:
 
 
 def run_query(conn, catalog: Catalog, ctx: PermissionContext, req: QueryRequest) -> dict:
+    check_metrics_known(catalog, [m.code for m in req.metrics], ctx)
     plan, rule = plan_metrics(catalog, req)
     check_request(req, plan, rule, ctx)
     where, where_params = where_sql(rule, req, ctx)       # refuses here when the row filter cannot be applied
@@ -371,6 +382,7 @@ def run_members(conn, catalog: Catalog, ctx: PermissionContext, metric: str, dim
     with the attributes asked for. A sensitive attribute the role may not see refuses the request."""
     req = QueryRequest(metrics=[MetricRef(metric)], range_from=range_from, range_to=range_to,
                        dimensions=[dimension] if dimension != "date" else [])
+    check_metrics_known(catalog, [metric], ctx)
     plan, rule = plan_metrics(catalog, req)
     ctx.check_table(rule)
     if dimension not in rule.dimensions or dimension == "date":

@@ -105,6 +105,7 @@
     "inDictionary": "definition"
   },
   "error": {
+    "metric_not_permitted": "This data is not available to your role",
     "table_not_permitted": "Your role may not read this data",
     "report_not_permitted": "This report is not available",
     "field_not_permitted": "Your role may not see some of these fields",

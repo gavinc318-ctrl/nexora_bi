@@ -11,10 +11,10 @@ from oss911_svc.auth import Principal
 from oss911_svc.cache_key import cache_key
 from oss911_svc.catalog import Catalog, MartRule, MetricVersion
 from oss911_svc.context import PermissionContext
-from oss911_svc.errors import (DepartmentUnmapped, FieldNotPermitted, IdentityUnmapped, MetricNotImplemented,
+from oss911_svc.errors import (DepartmentUnmapped, FieldNotPermitted, IdentityUnmapped, MetricNotImplemented, MetricNotPermitted,
                                MetricVersionBoundary, MetricVersionUnknown, RoleAmbiguous, RoleMissing,
                                TableNotPermitted, Unauthenticated)
-from oss911_svc.query import MetricRef, QueryRequest, check_request, plan_metrics
+from oss911_svc.query import MetricRef, QueryRequest, check_metrics_known, check_request, plan_metrics
 
 
 # ---------------------------------------------------------------- tokens
@@ -214,3 +214,21 @@ def test_named_version_and_unknown_version():
         plan_metrics(CATALOG, request(metrics=[MetricRef("M-X01", 7)]))
     with pytest.raises(MetricNotImplemented):
         plan_metrics(CATALOG, request(metrics=[MetricRef("M-X02")]))
+
+
+# ---------------------------------------------------------------- what a role may know of the registry (2026-12-01)
+def test_one_answer_for_unreadable_unimplemented_and_unknown():
+    for code in ("M-X01", "M-X02", "M-NONE"):                  # unreadable by a dispatcher · not implemented · unknown
+        with pytest.raises(MetricNotPermitted) as e:
+            check_metrics_known(CATALOG, [code], ctx(role="dispatcher"))
+        assert "mart." not in str(e.value)                     # no table names in the refusal
+    check_metrics_known(CATALOG, ["M-X01"], ctx(role="call_taker"))
+    with pytest.raises(MetricNotPermitted):
+        check_metrics_known(CATALOG, ["M-X02"], ctx(role="supervisor"))
+    check_metrics_known(CATALOG, ["M-X02", "M-NONE"], ctx(role="admin"))   # told precisely, later
+
+
+def test_readable_rule_follows_the_newest_implemented_version():
+    assert CATALOG.readable_rule("M-X01", "call_taker") is SELF_RULE
+    assert CATALOG.readable_rule("M-X01", "dispatcher") is None
+    assert CATALOG.readable_rule("M-X02", "admin") is None

@@ -13,6 +13,7 @@ import pytest
 
 SUP = dict(user="sup1", roles=("supervisor",))
 CT = dict(user="ct101", roles=("call_taker",), agent_no="101")
+ADM = dict(user="adm1", roles=("admin",))
 
 
 @pytest.fixture()
@@ -125,12 +126,14 @@ def test_meta_in_progress_and_unlinked(client, token):
 
 # ---------------------------------------------------------------- refusals, each with its code
 @pytest.mark.parametrize("who,body,status,code", [
-    (CT, {"metrics": ["M-C01"]}, 403, "table_not_permitted"),
-    (dict(user="disp1", roles=("dispatcher",)), {"metrics": ["M-C09"]}, 403, "table_not_permitted"),
+    (CT, {"metrics": ["M-C01"]}, 403, "metric_not_permitted"),
+    (dict(user="disp1", roles=("dispatcher",)), {"metrics": ["M-C09"]}, 403, "metric_not_permitted"),
+    (CT, {"metrics": ["M-Z99"]}, 403, "metric_not_permitted"),            # unknown: the same answer as unreadable
+    (SUP, {"metrics": ["M-C08"]}, 403, "metric_not_permitted"),           # not implemented: likewise
     (dict(user="ct_noagent", roles=("call_taker",)), {"metrics": ["M-C09"]}, 403, "identity_unmapped"),
     (dict(user="ct_unknown", roles=("call_taker",), agent_no="999"), {"metrics": ["M-C09"]}, 403, "identity_unmapped"),
-    (SUP, {"metrics": ["M-Z99"]}, 404, "metric_unknown"),
-    (SUP, {"metrics": ["M-C08"]}, 404, "metric_not_implemented"),
+    (ADM, {"metrics": ["M-Z99"]}, 404, "metric_unknown"),                 # an administrator is told precisely
+    (ADM, {"metrics": ["M-C08"]}, 404, "metric_not_implemented"),
     (SUP, {"metrics": [{"code": "M-C01", "metric_version": 5}]}, 404, "metric_version_unknown"),
     (SUP, {"metrics": ["M-C01", "M-C09"]}, 400, "incompatible_grain"),
     (SUP, {"metrics": ["M-C11"]}, 400, "dimension_invalid"),                       # released_by is required
@@ -311,6 +314,8 @@ def test_metrics_and_me(client, token):
     me = client.get("/v1/me", headers={"Authorization": token(**CT)}).json()
     assert (me["user"], me["subject"], me["role"], me["agent_no"]) == ("ct101", "id-ct101", "call_taker", "101")
     legs = next(t for t in me["tables"] if t["table"] == "mart.legs__day_agent__handling")
-    assert legs["readable"] and legs["row_scope"] == "self:101" and legs["visible_sensitive_fields"] == []
+    assert legs["row_scope"] == "self:101" and legs["visible_sensitive_fields"] == [] and "readable" not in legs
+    # only the tables a call-taker may read: not the centre-level ones
+    assert "mart.calls__day__volume" not in {t["table"] for t in me["tables"]}
     me2 = client.get("/v1/me", headers={"Authorization": token(user="ct_noagent", roles=("call_taker",))}).json()
     assert me2["agent_no"] is None and me2["problems"]

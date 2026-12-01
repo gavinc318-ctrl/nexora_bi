@@ -3,7 +3,7 @@
     POST /v1/query                          metrics by dimensions over a date range
     GET  /v1/metrics                        the metric dictionary: the metrics my role may read, their versions
     GET  /v1/dimensions/{dimension}/members the members of a dimension of a metric's table, in my scope
-    GET  /v1/me                             what the service made of my token: role, department, agent, scopes
+    GET  /v1/me                             what the service made of my token: role, department, agent, the tables I may read
     GET  /v1/reports                        the reports and dashboards my role sees (reports.py)
     GET  /v1/reports/{id}                   one definition: what to query and how to lay it out
 
@@ -156,8 +156,8 @@ class MembersResponse(BaseModel):
 
 
 class TableAccess(BaseModel):
+    """A table my role may read (only those are listed)."""
     table: str
-    readable: bool
     row_filter: str
     row_scope: str | None = Field(description="None: the filter cannot be applied for me (see problems)")
     visible_sensitive_fields: list[str]
@@ -340,8 +340,8 @@ def create_app(settings: Settings | None = None, verifier: TokenVerifier | None 
             items = []
             for code, versions in sorted(catalog.metrics.items()):
                 latest = versions[-1]
-                rule = catalog.rules.get(latest.mart_table or "")
-                if not (latest.implemented and rule and ctx.role in rule.roles):
+                rule = catalog.readable_rule(code, ctx.role)
+                if rule is None:
                     continue
                 items.append({
                     "code": code, "name": latest.name(locale), "name_ar_state": latest.name_ar_state,
@@ -373,15 +373,18 @@ def create_app(settings: Settings | None = None, verifier: TokenVerifier | None 
     @app.get("/v1/me", response_model=MeResponse, responses=ERROR_RESPONSES, tags=["dictionary"])
     def me(authorization: str | None = Header(None)):
         def work(conn, catalog, ctx):
+            # What I can see, never what I cannot: tables my role may not read are not listed (Gavin 2026-12-01;
+            # no interface shows an ordinary user what the whole system holds)
             tables = []
             for name, rule in sorted(catalog.rules.items()):
+                if ctx.role not in rule.roles:
+                    continue
                 try:
                     ctx.row_filter(rule)
                     scope = ctx.scope(rule)
                 except ApiError:
                     scope = None
-                tables.append({"table": name, "readable": ctx.role in rule.roles, "row_filter": rule.row_filter,
-                               "row_scope": scope if ctx.role in rule.roles else None,
+                tables.append({"table": name, "row_filter": rule.row_filter, "row_scope": scope,
                                "visible_sensitive_fields": ctx.visible_sensitive(rule)})
             return {"user": ctx.principal.display, "subject": ctx.principal.subject, "role": ctx.role,
                     "agent_no": ctx.agent_no, "department": ctx.department, "problems": ctx.problems(),

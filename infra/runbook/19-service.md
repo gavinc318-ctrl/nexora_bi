@@ -7,9 +7,9 @@
 | 接口 | 做什么 |
 | --- | --- |
 | `POST /v1/query` | 按指标查数：指标、维度、过滤、日期范围（左闭右开）、粒度（日 · 周（周日起）· 月 · 季 · 年）、数据版本 |
-| `GET /v1/metrics` | 指标字典：名称（按语言）、版本、是否已实现、我能不能读 |
+| `GET /v1/metrics` | 指标字典：**我的角色能读的**指标，名称（按语言）、版本（2026-12-01 起不再列出读不了与未实现的） |
 | `GET /v1/dimensions/{维度}/members?metric=…` | 某指标所在表的维度成员，只在我获准的范围内 |
-| `GET /v1/me` | 服务把我的令牌解析成了什么：角色、工号、部门、每张表我能看到的范围——排查「为什么看不到」用 |
+| `GET /v1/me` | 服务把我的令牌解析成了什么：角色、工号、部门、**我能读的**每张表上我能看到的范围——排查「为什么看不到」用（2026-12-01 起不列读不了的表：只回答我能看到什么） |
 
 接口的权威定义是仓库里的 `contracts/openapi/v1.json`（由代码生成，60 部署时核对两者一致，不一致就不启动新版本）。
 
@@ -34,11 +34,12 @@
 | --- | --- |
 | `unauthenticated` 401 | 没有令牌、令牌过期、签名或 aud 不对、没有 sub |
 | `role_missing` · `role_ambiguous` 403 | 令牌里没有四个业务角色中的任何一个 · 有不止一个（一个用户只许一个业务角色：各角色能看的范围不嵌套） |
-| `table_not_permitted` 403 | 我的角色不能读这张表（如调度员读坐席处理表，接警员读中心级的表） |
+| `table_not_permitted` 403 | 我的角色不能读这张表。2026-12-01 起普通角色查读不了的指标先得到 `metric_not_permitted`，这一条只剩防线作用 |
 | `identity_unmapped` 403 | 要「只看本人」，但令牌里没有工号、或工号对不上坐席、或对上多个 |
 | `field_not_permitted` 403 | 请求了无权看的字段（如接警员请求坐席姓名） |
 | `department_unmapped` 403 | 要按部门过滤（只对调度员与主管），但令牌里没有部门、映射表里也没有（按 sub 查），或不是有效编码 |
-| `metric_unknown` · `metric_not_implemented` · `metric_version_unknown` 404 | 没有这个指标 · 登记了但没有 mart · 没有这个口径版本 |
+| `metric_not_permitted` 403 | 这个指标对我的角色不可用：读不了、未实现、或根本没有，**三者同一个回答**（2026-12-01，免得普通用户借不同回答摸清注册表）。管理员仍得到下面的精确回答 |
+| `metric_unknown` · `metric_not_implemented` · `metric_version_unknown` 404 | 没有这个指标 · 登记了但没有 mart · 没有这个口径版本（前两个只对管理员；口径版本对能读该指标的人照常） |
 | `dimension_invalid` · `incompatible_grain` · `metric_version_boundary` · `result_too_large` · `request_invalid` 400 | 请求本身的问题 |
 | `timeout` 504 · `audit_unavailable` 500 | 单次查询超过 10 秒 · 审计写不进 |
 
@@ -69,7 +70,7 @@ ansible-playbook playbooks/60-svc.yml -e ansible_connection=local -K
 
 | 第一遍预期 | 第二遍 |
 | --- | --- |
-| `Fetch the service's wheels` changed；venv-svc 建出、依赖与程序装好；`contracts/openapi/v1.json matches the installed program`；svc.conf、systemd 单元写出，服务启动；`refuses a call without a token (401)`；最后三行：`ct101|200|1|101|self:101`、`sup1|200|60|…|all`、`disp1|403|table_not_permitted`，断言通过 | `changed=0`，验证照样通过 |
+| `Fetch the service's wheels` changed；venv-svc 建出、依赖与程序装好；`contracts/openapi/v1.json matches the installed program`；svc.conf、systemd 单元写出，服务启动；`refuses a call without a token (401)`；最后三行：`ct101|200|1|101|self:101`、`sup1|200|60|…|all`、`disp1|403|metric_not_permitted`，断言通过 | `changed=0`，验证照样通过 |
 
 ## 核验（自己调一次）
 

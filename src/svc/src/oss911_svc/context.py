@@ -31,6 +31,8 @@ from .errors import DepartmentUnmapped, FieldNotPermitted, IdentityUnmapped, Tab
 ROLES_WITHOUT_SELF_FILTER = {"supervisor", "admin"}
 DEPARTMENT_FILTERED_ROLES = {"dispatcher", "supervisor"}
 DEPARTMENT_DIMENSION = "agency_type"
+# Told why a metric is refused (unknown, not implemented, or not readable); everyone else gets one answer
+ROLES_SEEING_THE_REGISTRY = {"admin"}
 
 
 @dataclass(frozen=True)

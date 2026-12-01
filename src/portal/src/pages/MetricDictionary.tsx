@@ -1,5 +1,6 @@
 // The metric dictionary (M-04 in LD-05): the metrics my role may read, their versions and where they are computed,
-// from GET /v1/metrics. The service lists nothing else (LD-05 2.2: no greyed-out entries for what is out of reach). Report pages link here per metric (/metrics#M-C01), for the metric version behind a number.
+// from GET /v1/metrics. The service lists nothing else (LD-05 2.2: no greyed-out entries for what is out of reach).
+// Report pages link here per metric (/metrics#M-C01), for the metric version behind a number.
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Alert, Input, Skeleton, Table, Tag, Typography } from 'antd'

@@ -17,7 +17,8 @@
 # * Report definitions (DD-102) are checked against the metrics and marts of the same release: metrics published
 #   and implemented, a report's roles within those of every table it reads. One of them wrong: nothing is synced.
 # * Metrics without mart_table are synced and reported as not implemented: the service layer answers
-#   metric_not_implemented for them, not an empty result (DD-97 item four).
+#   metric_not_implemented for them, not an empty result (DD-97 item four) -- to an administrator; anyone else gets
+#   metric_not_permitted, the same answer as for an unreadable or unknown metric (2026-12-01).
 
 - name: Metric registry
   hosts: all

@@ -86,6 +86,16 @@ class Catalog:
     rules: dict[str, MartRule]                  # mart table -> rule
     reports: dict[str, Report] = field(default_factory=dict)   # report id -> definition
 
+    def readable_rule(self, code: str, role: str) -> MartRule | None:
+        """The read rule of the metric's newest implemented version, when the role may read its table; else None.
+        What a role may know of the registry: the dictionary lists exactly these, a query of any other is refused
+        alike (LD-05 2.2, Gavin 2026-12-01)."""
+        for v in reversed(self.metrics.get(code, [])):
+            if v.implemented:
+                rule = self.rules.get(v.mart_table or "")
+                return rule if rule is not None and role in rule.roles else None
+        return None
+
     @classmethod
     def load(cls, conn) -> "Catalog":
         metrics: dict[str, list[MetricVersion]] = {}

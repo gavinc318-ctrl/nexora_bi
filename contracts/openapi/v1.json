@@ -130,6 +130,7 @@
               "incompatible_grain",
               "internal_error",
               "metric_not_implemented",
+              "metric_not_permitted",
               "metric_unknown",
               "metric_version_boundary",
               "metric_version_unknown",
@@ -929,11 +930,8 @@
         "type": "object"
       },
       "TableAccess": {
+        "description": "A table my role may read (only those are listed).",
         "properties": {
-          "readable": {
-            "title": "Readable",
-            "type": "boolean"
-          },
           "row_filter": {
             "title": "Row Filter",
             "type": "string"
@@ -964,7 +962,6 @@
         },
         "required": [
           "table",
-          "readable",
           "row_filter",
           "row_scope",
           "visible_sensitive_fields"
@@ -1017,7 +1014,7 @@
   "info": {
     "description": "Metrics by dimensions over the published mart tables (DD-99 · LD-04 3.5). Every response or refusal is audited; refusals carry their own error code.",
     "title": "OSS911 BI query API",
-    "version": "0.4.1"
+    "version": "0.4.2"
   },
   "openapi": "3.1.0",
   "paths": {

@@ -32,6 +32,9 @@ DepartmentUnmapped = _error("DepartmentUnmapped", 403, "department_unmapped")
 IdentityUnmapped = _error("IdentityUnmapped", 403, "identity_unmapped")
 # Not visible to the role, unpublished, or no such report: one answer, so a refusal does not tell which reports exist
 ReportNotPermitted = _error("ReportNotPermitted", 403, "report_not_permitted")
+# Same rule for metrics: not readable by the role, not implemented, or no such metric -- one answer to anyone but an
+# administrator, so the query API does not tell an ordinary user what else the registry holds
+MetricNotPermitted = _error("MetricNotPermitted", 403, "metric_not_permitted")
 MetricUnknown = _error("MetricUnknown", 404, "metric_unknown")
 MetricVersionUnknown = _error("MetricVersionUnknown", 404, "metric_version_unknown")
 MetricNotImplemented = _error("MetricNotImplemented", 404, "metric_not_implemented")
@@ -43,5 +46,5 @@ Timeout = _error("Timeout", 504, "timeout")
 AuditUnavailable = _error("AuditUnavailable", 500, "audit_unavailable")
 
 ALL = [RequestInvalid, Unauthenticated, RoleMissing, RoleAmbiguous, TableNotPermitted, FieldNotPermitted,
-       DepartmentUnmapped, IdentityUnmapped, ReportNotPermitted, MetricUnknown, MetricVersionUnknown, MetricNotImplemented, DimensionInvalid,
+       DepartmentUnmapped, IdentityUnmapped, ReportNotPermitted, MetricNotPermitted, MetricUnknown, MetricVersionUnknown, MetricNotImplemented, DimensionInvalid,
        IncompatibleGrain, MetricVersionBoundary, ResultTooLarge, Timeout, AuditUnavailable]
