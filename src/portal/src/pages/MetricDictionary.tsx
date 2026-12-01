@@ -1,5 +1,5 @@
-// The metric dictionary (M-04 in LD-05): every metric of the registry, its versions and where it is computed, from
-// GET /v1/metrics. Report pages link here per metric (/metrics#M-C01), for the metric version behind a number.
+// The metric dictionary (M-04 in LD-05): the metrics my role may read, their versions and where they are computed,
+// from GET /v1/metrics. The service lists nothing else (LD-05 2.2: no greyed-out entries for what is out of reach). Report pages link here per metric (/metrics#M-C01), for the metric version behind a number.
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Alert, Input, Skeleton, Table, Tag, Typography } from 'antd'
@@ -48,6 +48,7 @@ export function MetricDictionary() {
         rowKey="code"
         rowClassName={(m) => (m.code === hash ? 'row-target' : '')}
         dataSource={rows}
+        locale={{ emptyText: metrics.length ? undefined : t('metrics.none') }}
         columns={[
           { key: 'code', title: t('metrics.code'), render: (_: unknown, m: MetricInfo) => <span id={m.code}><Bidi>{m.code}</Bidi></span> },
           {
@@ -71,7 +72,6 @@ export function MetricDictionary() {
               </div>
             )),
           },
-          { key: 'readable', title: t('metrics.readable'), render: (_: unknown, m: MetricInfo) => (m.readable ? t('common.yes') : t('common.no')) },
         ]}
       />
     </>

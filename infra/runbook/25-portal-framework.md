@@ -14,25 +14,29 @@
 - **报表页**：按定义通用渲染。时间范围（预设或自选）、数据版本（定稿 / 最新含临时）、该角色可用的筛选；表与图；
   元字段按 LD-05 第 4 章分级——临时值标记、「映射未验证」、数据截至时刻常驻，口径版本在每列指标的提示里并链到指标字典；
   来源标注常驻并随页脚打印；定时刷新的页面（D-06）每 5 分钟重取。范围、版本、筛选都在地址里，可收藏、可刷新
-- **指标字典**：`GET /v1/metrics`，每个指标的版本、生效日、所在表、本角色可不可读
+- **指标字典**：`GET /v1/metrics`，**只列本角色能读的指标**（未实现的、所在表本角色读不了的都不列，由服务层过滤，LD-05 2.2），
+  每个指标的版本、生效日、所在表
+- **第三方声明**：在右上角用户菜单里（MIT 与 Apache 许可要求随软件提供，不必每页都挂）
 - **打印**：A4，方向按报表定义；导航和按钮不打印；表头跨页重复
 
 不做（DD-102）：导出、订阅、保存的视图、大屏、移动端、记录检索。
 
 ## 执行
 
-只有门户的源码变了，服务层、Keycloak、HAProxy 都不用动：
+服务层（0.4.1：指标字典只返回本角色能读的）与门户的源码变了，Keycloak、HAProxy 不用动：
 
 ```bash
 sudo -v
 cd ~/src/nexora_bi/infra
+ansible-playbook playbooks/60-svc.yml    -e ansible_connection=local -K
 ansible-playbook playbooks/62-portal.yml -e ansible_connection=local -K
 ```
 
-再跑一遍应为 `changed=0`。
+两个剧本再各跑一遍，应为 `changed=0`。
 
 | 步骤 | 预期 |
 | --- | --- |
+| 60 | 服务层重装（0.4.1）、OpenAPI 一致、断言照旧全过 |
 | 62 | 新的发布目录（`src/portal` 的树哈希变了）；锁文件变了，所以 npm 缓存和物料包都是新的一版（约多 10 MB）。`Assert the build passed` 显示 `licenses: 150 packages, 51 distributed; list matches`；构建里多了 `npm run test`（11 项）；最后四条断言照旧全过 |
 
 ## 在浏览器里看
@@ -51,9 +55,9 @@ sudo cat /etc/oss911/keycloak-test-users.env
 
 | 用户 | 应看到 |
 | --- | --- |
-| `sup1` | 首页「Centre performance」：D-06 三张图，近 30 天，今天那一格颜色淡、顶部「Today's figures are provisional」；目录里七张 |
-| `ct101` | 首页「My day so far」：R-04 与 R-26 只有 101 一行、标「Your own records only」；目录里只有 R-04、R-26；地址栏改成 `/reports/R-21` 显示「This report is not available」（服务层 403，不是门户藏起来的） |
-| `disp1` | 首页「No reports are available for your role yet.」；指标字典照常 |
+| `sup1` | 首页「Centre performance」：D-06 三张图，近 30 天，今天那一格颜色淡、顶部「Today's figures are provisional」；目录里七张；指标字典 22 个 |
+| `ct101` | 首页「My day so far」：R-04 与 R-26 只有 101 一行、标「Your own records only」；目录里只有 R-04、R-26；指标字典只有 12 个（自己那几张表上的）；地址栏改成 `/reports/R-21` 显示「This report is not available」（服务层 403，不是门户藏起来的） |
+| `disp1` | 首页「No reports are available for your role yet.」；指标字典「No metrics are available for your role yet.」（调度类 mart 等 CAD 线） |
 
 逐项核对：
 

@@ -32,9 +32,6 @@
   padding: 24px 16px;
   box-sizing: border-box;
 }
-.page-footer {
-  text-align: center;
-}
 .report-title.ant-typography {
   margin-bottom: 8px;
 }

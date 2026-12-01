@@ -133,6 +133,5 @@ export interface MetricInfo {
   aggregation: string
   depends_unverified: boolean
   dimensions: string[]
-  readable: boolean
   versions: { metric_version: number; effective_from: string | null; implemented: boolean; mart_table: string | null }[]
 }

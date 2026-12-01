@@ -304,7 +304,9 @@ def test_audit_failure_returns_nothing(dsn, verifier, token):
 def test_metrics_and_me(client, token):
     m = client.get("/v1/metrics?locale=ar", headers={"Authorization": token(**CT)}).json()["metrics"]
     by = {x["code"]: x for x in m}
-    assert by["M-C09"]["readable"] and not by["M-C01"]["readable"] and not by["M-C08"]["readable"]
+    # Only what a call-taker may read: M-C01 is in a centre-level table, M-C08 is not implemented
+    assert "M-C09" in by and "M-C01" not in by and "M-C08" not in by
+    assert all("readable" not in x for x in m)
     assert by["M-C15"]["versions"][-1]["implemented"]
     me = client.get("/v1/me", headers={"Authorization": token(**CT)}).json()
     assert (me["user"], me["subject"], me["role"], me["agent_no"]) == ("ct101", "id-ct101", "call_taker", "101")

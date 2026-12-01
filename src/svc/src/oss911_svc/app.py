@@ -1,7 +1,7 @@
 """The query API (DD-99 · LD-04 3.5 · DD-102): six endpoints under /v1.
 
     POST /v1/query                          metrics by dimensions over a date range
-    GET  /v1/metrics                        the metric dictionary: names, versions, implemented, readable by me
+    GET  /v1/metrics                        the metric dictionary: the metrics my role may read, their versions
     GET  /v1/dimensions/{dimension}/members the members of a dimension of a metric's table, in my scope
     GET  /v1/me                             what the service made of my token: role, department, agent, scopes
     GET  /v1/reports                        the reports and dashboards my role sees (reports.py)
@@ -142,7 +142,6 @@ class MetricInfo(BaseModel):
     name_ar_state: str
     aggregation: str
     depends_unverified: bool
-    readable: bool = Field(description="Implemented, and my role may read its table")
     dimensions: list[str]
     versions: list[MetricVersionInfo]
 
@@ -335,15 +334,19 @@ def create_app(settings: Settings | None = None, verifier: TokenVerifier | None 
     @app.get("/v1/metrics", response_model=MetricsResponse, responses=ERROR_RESPONSES, tags=["dictionary"])
     def metrics(locale: Literal["ar", "en"] = "en", authorization: str | None = Header(None)):
         def work(conn, catalog, ctx):
+            # Only what my role may read (LD-05 2.2): a metric that is not implemented, or whose table my role cannot
+            # read, is not listed at all -- listing it greyed out tells a call-taker what exists beyond their reach.
+            # The whole registry is metrics/metrics.yaml and LD-03, not this page.
             items = []
             for code, versions in sorted(catalog.metrics.items()):
                 latest = versions[-1]
                 rule = catalog.rules.get(latest.mart_table or "")
+                if not (latest.implemented and rule and ctx.role in rule.roles):
+                    continue
                 items.append({
                     "code": code, "name": latest.name(locale), "name_ar_state": latest.name_ar_state,
                     "aggregation": latest.aggregation, "depends_unverified": latest.depends_unverified,
-                    "readable": bool(latest.implemented and rule and ctx.role in rule.roles),
-                    "dimensions": sorted(rule.dimensions) if rule else [],
+                    "dimensions": sorted(rule.dimensions),
                     "versions": [{"metric_version": v.version,
                                   "effective_from": None if v.effective_from == dt.date.min else v.effective_from,
                                   "implemented": v.implemented, "mart_table": v.mart_table} for v in versions]})

@@ -21,9 +21,7 @@
     "problems": "Your account is not fully set up"
   },
   "common": {
-    "draftTranslation": "Arabic translation pending",
-    "yes": "Yes",
-    "no": "No"
+    "draftTranslation": "Arabic translation pending"
   },
   "catalogue": {
     "title": "Reports and dashboards",
@@ -128,11 +126,11 @@
     "aggregation": "Aggregation",
     "dimensions": "Dimensions",
     "versions": "Versions",
-    "readable": "Readable by me",
     "from": "from",
     "fromStart": "from the beginning",
     "notImplemented": "not implemented",
-    "failed": "The metric dictionary could not be loaded"
+    "failed": "The metric dictionary could not be loaded",
+    "none": "No metrics are available for your role yet."
   },
   "notFound": {
     "title": "Page not found"

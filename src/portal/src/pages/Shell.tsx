@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Dropdown, Layout, Menu, Segmented, Typography } from 'antd'
-import { LogoutOutlined, UserOutlined } from '@ant-design/icons'
+import { FileTextOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons'
 import { Link, useLocation } from '../app/router'
 import { useSession } from '../app/session'
 import { Bidi } from '../components/Bidi'
@@ -37,6 +37,9 @@ export function Shell(props: { children: ReactNode }) {
             items: [
               { key: 'who', disabled: true, label: <>{t(`role.${me.role}`, { defaultValue: me.role })}{me.agent_no && <> · <Bidi>{me.agent_no}</Bidi></>}</> },
               { type: 'divider' },
+              // MIT and Apache-2.0 require the notices to travel with the code (generated at build time,
+              // scripts/licenses.mjs). Reachable, not on every page: users seldom need it
+              { key: 'notices', icon: <FileTextOutlined />, label: <a href="/third-party-notices.txt">{t('nav.notices')}</a> },
               { key: 'out', icon: <LogoutOutlined />, label: t('nav.signOut'), onClick: () => void um.signoutRedirect() },
             ],
           }}
@@ -50,10 +53,6 @@ export function Shell(props: { children: ReactNode }) {
         )}
         {props.children}
       </Layout.Content>
-      <Layout.Footer className="page-footer no-print">
-        {/* MIT and Apache-2.0 require the notices to travel with the code: generated at build time (scripts/licenses.mjs) */}
-        <a href="/third-party-notices.txt">{t('nav.notices')}</a>
-      </Layout.Footer>
     </Layout>
   )
 }
