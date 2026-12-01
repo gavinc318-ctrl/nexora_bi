@@ -1,0 +1,5 @@
+dimension,member,label_en,label_ar,label_ar_state
+released_by,caller,Caller,المتصل,draft
+released_by,agent,Call-taker,متلقي البلاغ,draft
+released_by,system,System,النظام,draft
+released_by,unclassified,Not classified,غير مصنف,draft

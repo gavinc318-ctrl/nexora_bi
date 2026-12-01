@@ -1,0 +1,5 @@
+code,name_zh,name_en,name_ar,name_ar_state,unit,mart_table,mart_column,note
+M-C16,同一主叫失败的主叫数,Callers with repeated unsuccessful attempts,المتصلون بمحاولات متكررة غير ناجحة,draft,count,mart.calls__day__repeat_failed,repeat_callers,当日未接通两次及以上的主叫数；只出计数不出号码（DD-97 注）
+M-C17,按挂断方的通话数,Calls by ending party,المكالمات حسب الطرف المنهي,draft,count,mart.calls__day__release,calls,须以挂断方为输出维度
+M-R16,签入段数,Sign-in sessions,عدد جلسات تسجيل الدخول,draft,count,mart.agents__day_agent__duty,session_count,只计在签入那天
+M-R17,未签出段数,Sessions still open,الجلسات غير المغلقة,draft,count,mart.agents__day_agent__duty,open_session_count,按当天的片段计
