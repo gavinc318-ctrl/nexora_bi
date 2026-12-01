@@ -102,7 +102,12 @@
     "limitedBy": "Limited by: {{columns}}",
     "metricVersion": "Metric version {{version}}",
     "versionLabel": "metric version",
-    "inDictionary": "definition"
+    "inDictionary": "definition",
+    "updating": "Updating…",
+    "updatingNoPrint": "Wait for the update to finish before printing",
+    "updatingPrinted": "This page was being updated when it was printed. Wait for the update to finish and print again.",
+    "incomplete": "Incomplete result",
+    "incompleteDetail": "The data for these dates is not ready yet, so they are not included:"
   },
   "error": {
     "metric_not_permitted": "This data is not available to your role",

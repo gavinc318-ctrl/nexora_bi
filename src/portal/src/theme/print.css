@@ -29,6 +29,12 @@
   .print-only {
     display: block;
   }
+  /* An update in progress: what is on screen may answer other conditions -- print a notice, not the panels
+     (LD-05 chapter 4, 2026-12-01). The print button is disabled meanwhile; this covers the browser's own menu */
+  .report-updating .report-views,
+  .report-updating .report-meta {
+    display: none !important;
+  }
   .page,
   .page-content {
     background: #fff !important;

@@ -102,7 +102,12 @@
     "limitedBy": "السبب: {{columns}}",
     "metricVersion": "إصدار المؤشر {{version}}",
     "versionLabel": "إصدار المؤشر",
-    "inDictionary": "التعريف"
+    "inDictionary": "التعريف",
+    "updating": "جارٍ التحديث…",
+    "updatingNoPrint": "انتظر انتهاء التحديث قبل الطباعة",
+    "updatingPrinted": "كانت هذه الصفحة قيد التحديث عند طباعتها. انتظر انتهاء التحديث ثم اطبع مرة أخرى.",
+    "incomplete": "نتيجة غير مكتملة",
+    "incompleteDetail": "بيانات هذه التواريخ غير جاهزة بعد، لذلك لم تُدرج:"
   },
   "error": {
     "metric_not_permitted": "هذه البيانات غير متاحة لدورك",

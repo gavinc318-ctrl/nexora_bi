@@ -4,7 +4,37 @@
 //   unverified mapping     visible when true, with its own wording: not yet checked against the source, not wrong
 //   data as of             always, small: the newest publication read
 //   metric version         on demand, per metric, linking to the metric dictionary
+// and, per panel, an incomplete result (LD-05 chapter 4, 2026-12-01): days the service reports as not built, or
+// without the requested version, are data not ready -- not "no records". A panel lists them, in words of their own,
+// on screen and in print; seven days asked with one missing must never read as a seven-day total.
 import type { QueryResult } from './types.ts'
+
+/** Day states that mean "the data is not ready" (not "there were no records") */
+const NOT_READY = new Set(['not_built', 'version_not_found'])
+
+/** The dates of these results whose data is not ready, sorted, each once */
+export function incompleteDates(results: QueryResult[]): string[] {
+  const out = new Set<string>()
+  for (const r of results) for (const d of r.meta.days) if (NOT_READY.has(d.status)) out.add(d.date)
+  return [...out].sort()
+}
+
+/** Consecutive dates (YYYY-MM-DD, sorted) as runs [first, last], for a short list: 1-5 Nov, 9 Nov */
+export function dateRuns(dates: string[]): [string, string][] {
+  const runs: [string, string][] = []
+  for (const d of dates) {
+    const last = runs[runs.length - 1]
+    if (last && nextDay(last[1]) === d) last[1] = d
+    else runs.push([d, d])
+  }
+  return runs
+}
+
+function nextDay(iso: string): string {
+  const t = new Date(`${iso}T00:00:00Z`)
+  t.setUTCDate(t.getUTCDate() + 1)
+  return t.toISOString().slice(0, 10)
+}
 
 export interface PageMeta {
   provisionalDates: string[]

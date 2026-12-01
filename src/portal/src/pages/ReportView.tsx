@@ -7,7 +7,12 @@
 //
 // State that defines what is shown -- range, data version, filters -- is in the address (search parameters), so a
 // page can be bookmarked, reloaded and printed as it was.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+//
+// Results are kept with the conditions they answer (LD-05 chapter 4, 2026-12-01). When the conditions change, the
+// old results are not shown at all -- never the old figures under the new range. A refresh under the same conditions
+// keeps them on screen marked "updating"; printing is refused until it is done. Each round of queries is numbered and
+// only the latest round's answers are taken (lib/rounds.ts).
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Alert, Button, DatePicker, Empty, Flex, Select, Skeleton, Table, Tag, Tooltip, Typography } from 'antd'
 import { InfoCircleOutlined, PrinterOutlined, ReloadOutlined } from '@ant-design/icons'
@@ -21,8 +26,9 @@ import { PanelBoundary } from '../components/PanelBoundary'
 import { chartOption } from '../lib/chart'
 import { labelAttributes, labelsFromMembers, memberLabel, type MemberLabels } from '../lib/dimensions'
 import { formatMoment, formatValue } from '../lib/format'
-import { summarise } from '../lib/meta'
+import { dateRuns, incompleteDates, summarise } from '../lib/meta'
 import { addDays, lastDay, presetRange, type DateRange } from '../lib/range'
+import { Rounds } from '../lib/rounds'
 import { joinQueries } from '../lib/table'
 import type { ChartView, DataVersion, QueryResult, RangePreset, ReportDefinition, Row, TableView } from '../lib/types'
 
@@ -45,7 +51,8 @@ export function ReportView({ reportId, rangeOverride, embedded }: Props) {
   const loc = useLocation()
   const [def, setDef] = useState<ReportDefinition | null>(null)
   const [defError, setDefError] = useState<ApiError | Error | null>(null)
-  const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({})
+  const [answered, setAnswered] = useState<{ key: string; outcomes: Record<string, Outcome> } | null>(null)
+  const rounds = useRef(new Rounds())
   const [labels, setLabels] = useState<Record<string, MemberLabels>>({})
   const [options, setOptions] = useState<Record<string, { value: string; label: string }[]>>({})
   const [loading, setLoading] = useState(false)
@@ -91,6 +98,11 @@ export function ReportView({ reportId, rangeOverride, embedded }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [def, search.toString()])
 
+  // What the results must answer to be shown
+  const conditions = JSON.stringify([reportId, range, version, filters, lang])
+  const outcomes: Record<string, Outcome> = useMemo(
+    () => (answered && answered.key === conditions ? answered.outcomes : {}), [answered, conditions])
+
   const setParams = (change: Record<string, string | null>) => {
     if (embedded) return
     const next = new URLSearchParams(loc.search)
@@ -105,6 +117,8 @@ export function ReportView({ reportId, rangeOverride, embedded }: Props) {
   // ---- the queries: all at once, each panel on its own
   const run = useCallback(async () => {
     if (!def || !range) return
+    const round = rounds.current.start()
+    const key = conditions
     setLoading(true)
     const entries = await Promise.all(Object.entries(def.queries).map(async ([name, q]): Promise<[string, Outcome]> => {
       const qFilters = Object.fromEntries(Object.entries(filters).filter(([, v]) => v.length))
@@ -118,9 +132,10 @@ export function ReportView({ reportId, rangeOverride, embedded }: Props) {
         return [name, { error: e as Error }]
       }
     }))
-    setOutcomes(Object.fromEntries(entries))
+    if (!rounds.current.isLatest(round)) return       // a newer round has started: these answers are stale
+    setAnswered({ key, outcomes: Object.fromEntries(entries) })
     setLoading(false)
-  }, [api, def, range, version, filters, lang])
+  }, [api, def, range, version, filters, lang, conditions])
 
   useEffect(() => {
     void run()
@@ -250,12 +265,15 @@ export function ReportView({ reportId, rangeOverride, embedded }: Props) {
         />
       ))}
       <Button icon={<ReloadOutlined />} onClick={() => setTick((n) => n + 1)} loading={loading}>{t('report.reload')}</Button>
-      <Button icon={<PrinterOutlined />} onClick={() => window.print()}>{t('report.print')}</Button>
+      <Tooltip title={loading ? t('meta.updatingNoPrint') : undefined}>
+        <Button icon={<PrinterOutlined />} disabled={loading} onClick={() => window.print()}>{t('report.print')}</Button>
+      </Tooltip>
     </Flex>
   )
 
   const metaBar = (
     <Flex className="report-meta" wrap gap={8} align="center">
+      {loading && Object.keys(outcomes).length > 0 && <Tag color="blue" className="no-print">{t('meta.updating')}</Tag>}
       <Typography.Text type="secondary">
         <Bidi>{range.from}</Bidi> – <Bidi>{lastDay(range)}</Bidi> · {t(`version.${version}`)}
       </Typography.Text>
@@ -282,6 +300,21 @@ export function ReportView({ reportId, rangeOverride, embedded }: Props) {
     </Flex>
   )
 
+  // Dates whose data is not ready, for a panel's queries: listed on the panel, on screen and in print
+  const incompleteNote = (names: string[]) => {
+    const res = names.flatMap((n) => { const o = outcomes[n]; return o && 'result' in o ? [o.result] : [] })
+    const runs = dateRuns(incompleteDates(res))
+    if (!runs.length) return null
+    const sep = lang === 'ar' ? '، ' : ', '
+    return (
+      <Alert className="incomplete-note" type="warning" showIcon title={t('meta.incomplete')}
+             description={<>{t('meta.incompleteDetail')}{' '}
+               {runs.map(([a, b], i) => (
+                 <span key={a}>{i > 0 && sep}<Bidi>{a === b ? a : `${a} – ${b}`}</Bidi></span>
+               ))}</>} />
+    )
+  }
+
   const panelState = (names: string[]) => {
     const outs = names.map((n) => outcomes[n])
     if (outs.some((o) => !o)) return <Skeleton active />
@@ -299,7 +332,8 @@ export function ReportView({ reportId, rangeOverride, embedded }: Props) {
         const cols = [...new Set(out.meta.availability.map((a) => a.limiting_column).filter(Boolean))].join(', ')
         return <Alert type="info" showIcon title={t('meta.outOfAvailability')} description={cols ? t('meta.limitedBy', { columns: cols }) : undefined} />
       }
-      return <Empty description={t('meta.noData')} />
+      // Nothing came back because the data is not ready -- that is not "no records"
+      return incompleteNote(names) ?? <Empty description={t('meta.noData')} />
     }
     return null
   }
@@ -338,6 +372,7 @@ export function ReportView({ reportId, rangeOverride, embedded }: Props) {
     return (
       <section key={`v${i}`} className="report-panel">
         {view.title && <Typography.Title level={5}>{view.title}</Typography.Title>}
+        {!state && incompleteNote(view.queries)}
         {state ?? (
           <Table
             size="small"
@@ -370,13 +405,16 @@ export function ReportView({ reportId, rangeOverride, embedded }: Props) {
     return (
       <section key={`v${i}`} className="report-panel">
         {view.title && <Typography.Title level={5}>{view.title}</Typography.Title>}
+        {!state && incompleteNote([view.query])}
         {body}
       </section>
     )
   }
 
   return (
-    <article className={`report report-${def.kind} print-${def.print.orientation}`}>
+    <article className={`report report-${def.kind} print-${def.print.orientation}${loading ? ' report-updating' : ''}`}>
+      {/* Printed instead of the panels when the browser's own print is used during an update (theme/print.css) */}
+      {loading && <p className="print-only updating-print-notice">{t('meta.updatingPrinted')}</p>}
       {header}
       {toolbar}
       {metaBar}

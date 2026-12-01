@@ -4,8 +4,9 @@ import { test } from 'node:test'
 import { chartOption, UnsupportedChart } from './chart.ts'
 import { labelsFromMembers, memberLabel } from './dimensions.ts'
 import { formatDuration, formatMoment, formatValue, saudiDate } from './format.ts'
-import { summarise } from './meta.ts'
+import { dateRuns, incompleteDates, summarise } from './meta.ts'
 import { presetRange } from './range.ts'
+import { Rounds } from './rounds.ts'
 import { joinQueries } from './table.ts'
 import type { ChartView, QueryMeta, QueryResult } from './types.ts'
 
@@ -123,4 +124,25 @@ test('chart: split, stack, horizontal sort; percent stacking refused', () => {
   assert.deepEqual(h.yAxis.data, ['2026-11-02 (P)', '2026-11-01'])
   assert.equal(h.xAxis.inverse, true)
   assert.throws(() => chartOption({ ...base, view: { ...split, stack: 'percent' }, rows: r, dir: 'ltr' }), UnsupportedChart)
+})
+
+test('incomplete result: not built and missing versions, not unclosed days, as date runs', () => {
+  const day = (date: string, status: 'not_built' | 'not_closed' | 'version_not_found') =>
+    ({ date, status, close_version: null, publication_seq: null })
+  const dates = incompleteDates([
+    { rows: [], meta: meta({ days: [day('2026-11-03', 'not_built'), day('2026-11-01', 'not_built'),
+                                    day('2026-11-02', 'not_built'), day('2026-11-06', 'not_closed')] }) },
+    { rows: [], meta: meta({ days: [day('2026-11-05', 'version_not_found'), day('2026-11-01', 'not_built')] }) },
+  ])
+  assert.deepEqual(dates, ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-05'])
+  assert.deepEqual(dateRuns(dates), [['2026-11-01', '2026-11-03'], ['2026-11-05', '2026-11-05']])
+  assert.deepEqual(dateRuns(['2026-11-30', '2026-12-01']), [['2026-11-30', '2026-12-01']])   // across a month
+})
+
+test('rounds: a slow earlier round answering late is dropped', () => {
+  const r = new Rounds()
+  const first = r.start()
+  const second = r.start()           // the conditions changed while the first was still out
+  assert.equal(r.isLatest(first), false)
+  assert.equal(r.isLatest(second), true)
 })
