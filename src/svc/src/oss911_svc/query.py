@@ -409,7 +409,11 @@ def run_members(conn, catalog: Catalog, ctx: PermissionContext, metric: str, dim
             raise Timeout(f"the query took longer than {QUERY_TIMEOUT}") from None
         if len(rows) > MAX_ROWS:
             raise ResultTooLarge(f"more than {MAX_ROWS} members", limit=MAX_ROWS)
-        members = [{"member": r[0], **{a: r[i + 1] for i, a in enumerate(attributes)}} for r in rows]
+        # Names of coded members (metrics/marts.yaml member_labels): with every member that has one
+        names = rule.member_labels.get(dimension, {})
+        members = [{"member": r[0], **{a: r[i + 1] for i, a in enumerate(attributes)},
+                    **({"label_en": names[r[0]]["en"], "label_ar": names[r[0]]["ar"],
+                        "label_ar_state": names[r[0]]["ar_state"]} if r[0] in names else {})} for r in rows]
     return {"members": members,
             "meta": {"table": rule.table, "dimension": dimension, "row_scope": ctx.scope(rule),
                      "from": range_from.isoformat(), "to": range_to.isoformat()},

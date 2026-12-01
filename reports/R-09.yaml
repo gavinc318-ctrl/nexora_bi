@@ -13,7 +13,6 @@ print: {orientation: landscape}
 source_note: null
 filters:
   - {dimension: queue}
-formats: {M-C06: duration}
 queries:
   service: {metrics: [M-C05, M-C06], dimensions: [date, queue]}
 views:
@@ -26,3 +25,4 @@ views:
     x: date
     split: queue
     series: [M-C05]
+    target: {metric: M-C05, param: target_rate}   # 90 %, provisional until MOI confirms it (params_pending)

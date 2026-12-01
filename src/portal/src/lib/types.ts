@@ -1,7 +1,13 @@
 // Shapes of the service layer's answers the portal reads (contracts/openapi/v1.json is the authority).
 
 export type Lang = 'ar' | 'en'
-export type Format = 'integer' | 'decimal' | 'percent' | 'duration'
+/** What one unit of a metric's number is (the registry, DD-102 note 2026-12-01) */
+export type Unit = 'count' | 'seconds' | 'ratio' | 'score' | 'code'
+/** How a number is shown: derived from the unit and the aggregation (lib/format.ts displayFormat) */
+export interface Format {
+  kind: 'integer' | 'decimal' | 'percent' | 'duration' | 'code'
+  decimals?: number
+}
 export type DataVersion = 'latest' | 'as_closed'
 export type RangePreset = 'today' | 'yesterday' | 'last_7_days' | 'last_30_days'
 
@@ -55,12 +61,14 @@ export interface ChartView {
   title?: string | null
   query: string
   chart: 'bar' | 'line'
-  stack?: 'none' | 'stacked' | 'percent'
+  stack?: 'none' | 'stacked'
   horizontal?: boolean
   x: string
   split?: string
   series?: string[]
   sort?: { by: string; order: 'asc' | 'desc' }
+  /** A target line: a target_ parameter of one of the series' metrics */
+  target?: { metric: string; param: string } | null
 }
 
 export type View = TableView | ChartView
@@ -69,9 +77,12 @@ export interface ReportMetric {
   name: string
   name_ar_state: string
   aggregation: string
+  unit: Unit | null
   depends_unverified: boolean
   metric_version: number
   params: Record<string, unknown>
+  /** Parameters whose value is provisional, awaiting confirmation */
+  params_pending: string[]
 }
 
 export interface ReportDefinition {
@@ -87,7 +98,8 @@ export interface ReportDefinition {
   filters: string[]
   queries: Record<string, QuerySpec>
   views: View[]
-  formats: Record<string, Format>
+  /** Display options only: decimals. The unit decides the rest */
+  formats: Record<string, { decimals: number }>
   metrics: Record<string, ReportMetric>
 }
 
@@ -131,6 +143,7 @@ export interface MetricInfo {
   name: string
   name_ar_state: string
   aggregation: string
+  unit: Unit | null
   depends_unverified: boolean
   dimensions: string[]
   versions: { metric_version: number; effective_from: string | null; implemented: boolean; mart_table: string | null }[]

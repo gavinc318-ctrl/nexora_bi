@@ -33,3 +33,4 @@ views:
     chart: line
     x: date
     series: [M-C05]
+    target: {metric: M-C05, param: target_rate}   # 90 %, provisional until MOI confirms it (params_pending)

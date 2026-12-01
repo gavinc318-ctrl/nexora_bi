@@ -3,7 +3,7 @@
 //     Arabic digits, which downstream tools read as text
 //   * dates year-month-day, in Saudi time (UTC+3, no time zone choice)
 // The values are shown as the service computed them: no rounding to another unit, no recomputation (LD-05 5.2).
-import type { Format, Lang } from './types.ts'
+import type { Format, Lang, Unit } from './types.ts'
 
 const LOCALE: Record<Lang, string> = { ar: 'ar-SA-u-nu-latn', en: 'en-GB-u-nu-latn' }
 export const TIME_ZONE = 'Asia/Riyadh'
@@ -30,17 +30,34 @@ export function formatDuration(seconds: number): string {
   return h > 0 ? `${sign}${h}:${pad(m)}:${pad(s)}` : `${sign}${m}:${pad(s)}`
 }
 
+/** How a metric's number is shown, from its unit and aggregation (the registry); a report may only choose decimals.
+ *  count: whole numbers, or decimals when averaged (agents on duty per hour) · seconds: a duration · ratio: a
+ *  percentage · score: decimals · code: as it is. No unit (a registry older than change 0019): by aggregation. */
+export function displayFormat(unit: Unit | null | undefined, aggregation: string | undefined, decimals?: number): Format {
+  const kind: Format['kind'] =
+    unit === 'seconds' ? 'duration'
+      : unit === 'ratio' ? 'percent'
+        : unit === 'code' ? 'code'
+          : unit === 'score' ? 'decimal'
+            : unit === 'count' ? (aggregation === 'count' || aggregation === 'sum' ? 'integer' : 'decimal')
+              : aggregation === 'ratio' ? 'percent' : aggregation === 'count' || aggregation === 'sum' ? 'integer' : 'decimal'
+  return decimals === undefined ? { kind } : { kind, decimals }
+}
+
 /** One metric value; null (no value, e.g. a ratio over zero calls) is shown as a dash, never as 0. */
-export function formatValue(value: number | null | undefined, format: Format, lang: Lang): string {
-  if (value === null || value === undefined || Number.isNaN(value)) return '–'
-  switch (format) {
+export function formatValue(value: number | string | null | undefined, format: Format, lang: Lang): string {
+  if (value === null || value === undefined) return '–'
+  if (format.kind === 'code') return String(value)
+  if (typeof value !== 'number' || Number.isNaN(value)) return '–'
+  const d = format.decimals
+  switch (format.kind) {
     case 'integer':
-      return numberFormat(lang, { maximumFractionDigits: 0 }).format(value)
+      return numberFormat(lang, { minimumFractionDigits: d ?? 0, maximumFractionDigits: d ?? 0 }).format(value)
     case 'decimal':
-      return numberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(value)
+      return numberFormat(lang, { minimumFractionDigits: d ?? 1, maximumFractionDigits: d ?? 2 }).format(value)
     case 'percent':
       // ratios come as fractions (0.873 = 87.3 %)
-      return numberFormat(lang, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value)
+      return numberFormat(lang, { style: 'percent', minimumFractionDigits: d ?? 1, maximumFractionDigits: d ?? 1 }).format(value)
     case 'duration':
       return formatDuration(value)
   }

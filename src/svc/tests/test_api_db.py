@@ -321,3 +321,31 @@ def test_metrics_and_me(client, token):
     assert "mart.calls__day__volume" not in {t["table"] for t in me["tables"]}
     me2 = client.get("/v1/me", headers={"Authorization": token(user="ct_noagent", roles=("call_taker",))}).json()
     assert me2["agent_no"] is None and me2["problems"]
+
+
+# ---------------------------------------------------------------- units, targets, member names (DD-102 note 2026-12-01)
+def test_report_definition_carries_units_and_pending_targets(client, token):
+    d = client.get("/v1/reports/R-09", headers={"Authorization": token(**SUP)}).json()
+    assert d["metrics"]["M-C05"]["unit"] == "ratio" and d["metrics"]["M-C06"]["unit"] == "seconds"
+    assert d["metrics"]["M-C05"]["params"]["target_rate"] == 0.9
+    assert d["metrics"]["M-C05"]["params_pending"] == ["target_rate"]
+    assert d["formats"] == {}                                           # the unit decides duration and percent
+    assert any(v.get("target") == {"metric": "M-C05", "param": "target_rate"} for v in d["views"])
+    r21 = client.get("/v1/reports/R-21", headers={"Authorization": token(**SUP)}).json()
+    assert r21["formats"] == {"M-R01": {"decimals": 1}}
+    assert {"M-R16", "M-R17"} <= set(r21["metrics"])
+
+
+def test_coded_members_come_with_their_names(client, token):
+    r = client.get("/v1/dimensions/released_by/members?metric=M-C17", headers={"Authorization": token(**SUP)})
+    assert r.status_code == 200, r.text
+    members = {m["member"]: m for m in r.json()["members"]}
+    assert members and all(m["label_en"] and m["label_ar"] and m["label_ar_state"] == "draft" for m in members.values())
+    assert members.get("caller", {}).get("label_en") == "Caller"
+
+
+def test_the_audit_records_the_client_address(client, token, audit_db):
+    q(client, token, dict(user="addr_probe", roles=("supervisor",)), metrics=["M-C01"])
+    row = audit_db.execute("""SELECT client_address FROM audit.access_log WHERE user_principal = 'id-addr_probe'
+                               ORDER BY access_id DESC LIMIT 1""").fetchone()
+    assert row is not None and row[0] is None      # the test client has no address; the column is written, not skipped

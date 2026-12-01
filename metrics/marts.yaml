@@ -64,6 +64,14 @@ tables:
       site: site_sk
       released_by: released_by
     required_dimensions: [released_by]   # day_calls 是当日合计，在每个挂断方的行上重复
+    # 编码型维度的成员名（DD-102 注 2026-12-01）：由成员接口返回，不进前端语言文件。成员取值以模型为准
+    # （stg_icp_cdr_voice 的 release_source：agent · caller · system · unmapped）
+    member_labels:
+      released_by:
+        agent:    {en: Call-taker,     ar: متلقي البلاغ, ar_state: draft}
+        caller:   {en: Caller,         ar: المتصل,      ar_state: draft}
+        system:   {en: System,         ar: النظام,      ar_state: draft}
+        unmapped: {en: Not classified, ar: غير مصنف,    ar_state: draft}
 
   mart.calls__day__repeat_failed:
     grain: 日 × 站点

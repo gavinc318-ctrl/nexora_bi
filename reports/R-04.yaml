@@ -13,7 +13,6 @@ print: {orientation: portrait}
 source_note: null
 filters:
   - {dimension: agent, roles: [supervisor, admin]}
-formats: {M-C07: duration}
 queries:
   handling: {metrics: [M-C09, M-C10, M-C12, M-C07], dimensions: [agent]}
 views:

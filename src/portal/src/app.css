@@ -97,3 +97,9 @@
 .me-problems {
   margin-bottom: 16px;
 }
+
+.draft-arabic.ant-typography {
+  margin-bottom: 8px;
+  color: var(--oss911-draft, #ad6800);
+  font-size: 12px;
+}

@@ -232,3 +232,17 @@ def test_readable_rule_follows_the_newest_implemented_version():
     assert CATALOG.readable_rule("M-X01", "call_taker") is SELF_RULE
     assert CATALOG.readable_rule("M-X01", "dispatcher") is None
     assert CATALOG.readable_rule("M-X02", "admin") is None
+
+
+# ---------------------------------------------------------------- where a request came from (DD-99 note 2026-12-01)
+def test_client_address_trusts_only_the_local_front_end():
+    from oss911_svc.audit import client_address
+    # Through the local HAProxy: its entry (the last) counts; what the client wrote before it does not
+    assert client_address("127.0.0.1", "10.9.9.9, 192.0.2.10") == "192.0.2.10"
+    assert client_address("::1", "192.0.2.10") == "192.0.2.10"
+    # Straight from elsewhere: the peer, whatever the header claims
+    assert client_address("192.0.2.77", "10.9.9.9") == "192.0.2.77"
+    # Loopback without the header, or a header that is not an address: the peer
+    assert client_address("127.0.0.1", None) == "127.0.0.1"
+    assert client_address("127.0.0.1", "unknown") == "127.0.0.1"
+    assert client_address("testclient", None) is None

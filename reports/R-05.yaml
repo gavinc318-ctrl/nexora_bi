@@ -12,7 +12,7 @@ refresh: {mode: on_open}
 print: {orientation: portrait}
 source_note: null
 queries:
-  share:     {metrics: [M-C11], dimensions: [released_by]}
+  share:     {metrics: [M-C17, M-C11], dimensions: [released_by]}   # calls by ending party, and their share
   share_day: {metrics: [M-C11], dimensions: [date, released_by]}
 views:
   - kind: table

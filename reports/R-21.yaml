@@ -11,10 +11,10 @@ defaults: {range: yesterday, data_version: as_closed}
 refresh: {mode: on_open}
 print: {orientation: portrait}
 source_note: null
-formats: {M-R01: decimal, M-R02: duration}
+formats: {M-R01: {decimals: 1}}           # a mean count of call-takers: one decimal
 queries:
   hourly: {metrics: [M-R01], dimensions: [hour]}
-  duty:   {metrics: [M-R02], dimensions: [agent]}
+  duty:   {metrics: [M-R02, M-R16, M-R17], dimensions: [agent]}   # time on duty, sign-in sessions, still open
 views:
   - kind: chart
     title: {en: "Call-takers on duty by hour", ar: null}

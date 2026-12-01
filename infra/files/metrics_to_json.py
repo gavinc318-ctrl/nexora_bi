@@ -12,6 +12,15 @@ A metric's param_vars maps a parameter to the dbt variable the mart model comput
 service_level_seconds); the two must be equal in dbt_project.yml, or the mart column would not mean what the registry
 says (Mac side 2026-11-16). param_vars is how the value reaches the model, not part of the definition: not hashed.
 
+A metric's unit (count · seconds · ratio · score · code) is part of its definition; how a number is shown follows from
+the unit and the aggregation, so a report's formats only choose decimals (DD-102 note 2026-12-01). Parameters whose
+key starts with target_ are goals, not part of the computation (M-C05's target_rate): left out of the definition hash,
+so confirming a target is not a new metric version; a chart draws them with target: {metric, param}. params_pending
+lists the parameters whose value is provisional (awaiting MOI) -- not hashed either.
+
+marts.yaml may name the members of coded dimensions (member_labels: dimension -> member -> {en, ar, ar_state}); the
+query API returns them with the members, so they are not in the front end's language files (DD-102 item three).
+
 Report definitions (reports/<id>.yaml, DD-102 · LD-05 · LD-04 3.5) are checked against both: every metric published
 and implemented, a query's metrics in one mart table, its dimensions those of the table and its required dimensions
 among them, and the report's roles within the roles of every table it reads -- a report a role can see in the
@@ -23,7 +32,7 @@ dimensions, which columns are sensitive) is checked for form here and every metr
 it; its columns are checked in the database, and its rules are synced into meta.mart_rule (change 0013), which the
 service layer reads. Each metric: {code, version, domain, name_zh, name_en, name_ar, name_ar_state, definition, grain, aggregation,
 measure, entity_date, retrospective, params, dimensions, source_tables, depends_unverified, published,
-mart_table, mart_column, mart_numerator, mart_denominator, effective_from, definition_sha256}.
+mart_table, mart_column, mart_numerator, mart_denominator, effective_from, unit, params_pending, definition_sha256}.
 Exit code 0 with JSON on stdout; 1 with every problem found on stderr.
 """
 
@@ -36,7 +45,9 @@ import yaml
 
 REQUIRED_TEXT = ["code", "domain", "name_zh", "name_en", "name_ar", "definition", "grain", "aggregation",
                  "entity_date"]
-DEFINING = ["definition", "grain", "aggregation", "measure", "entity_date", "params", "retrospective"]
+DEFINING = ["definition", "grain", "aggregation", "measure", "entity_date", "params", "retrospective", "unit"]
+UNITS = {"count", "seconds", "ratio", "score", "code"}
+TARGET = "target_"
 CODE = re.compile(r"^M-[A-Z]\d{2}$")
 # A mart object is named mart.<domain>__<grain>__<content> (LD-02 chapter 10); a column is a plain identifier
 MART_TABLE = re.compile(r"^mart\.[a-z][a-z0-9_]*$")
@@ -88,6 +99,19 @@ def convert(doc, dbt_vars):
                 problems.append(f"{where}: params {param} is {params[param]!r} but dbt variable {var} is "
                                 f"{dbt_vars[var]!r}: the mart is computed with the dbt value. Make them equal (a new "
                                 f"value is a new metric version and a new mart column, DD-97)")
+        unit = m.get("unit")
+        if unit not in UNITS:
+            problems.append(f"{where}: unit must be one of {sorted(UNITS)}")
+        elif m["aggregation"] == "ratio" and unit != "ratio":
+            problems.append(f"{where}: aggregation ratio gives a share: unit must be ratio")
+        for k, v in params.items():
+            if k.startswith(TARGET) and (isinstance(v, bool) or not isinstance(v, (int, float))
+                                         or (unit == "ratio" and not 0 < v <= 1)):
+                problems.append(f"{where}: target {k} must be a number{' between 0 and 1 (a ratio)' if unit == 'ratio' else ''}")
+        pending = m.get("params_pending", [])
+        if not isinstance(pending, list) or not all(isinstance(k, str) and k in params for k in pending):
+            problems.append(f"{where}: params_pending must list keys of params")
+            pending = []
         for k in ("dimensions", "source_tables"):
             if not isinstance(m.get(k), list) or not all(isinstance(x, str) for x in m[k]):
                 problems.append(f"{where}: {k} must be a list of names")
@@ -118,14 +142,14 @@ def convert(doc, dbt_vars):
             problems.append(f"{where}: mart columns given without mart_table")
 
         defining = {k: m.get(k) for k in DEFINING}
-        defining["params"] = params
+        defining["params"] = {k: v for k, v in params.items() if not k.startswith(TARGET)}
         out.append({
             "code": code, "version": m.get("version"), "domain": m["domain"],
             "name_zh": m["name_zh"], "name_en": m["name_en"], "name_ar": m["name_ar"],
             "name_ar_state": m.get("name_ar_state"),
             "definition": m["definition"], "grain": m["grain"], "aggregation": m["aggregation"],
             "measure": m.get("measure"), "entity_date": m["entity_date"],
-            "retrospective": m.get("retrospective"), "params": params,
+            "retrospective": m.get("retrospective"), "params": params, "unit": unit, "params_pending": pending,
             "dimensions": m.get("dimensions"), "source_tables": m.get("source_tables"),
             "depends_unverified": m.get("depends_unverified"), "published": m.get("published"),
             **mart, "effective_from": eff,
@@ -181,6 +205,15 @@ def convert_marts(doc):
                 for c, r in sens.items()):
             problems.append(f"{where}: sensitive_columns must map columns to lists of roles")
             sens = {}
+        labels = t.get("member_labels", {})
+        if not isinstance(labels, dict) or not set(labels) <= set(dims) or not all(
+                isinstance(ms, dict) and ms and all(
+                    isinstance(k, str) and isinstance(v, dict) and set(v) == {"en", "ar", "ar_state"}
+                    and isinstance(v["en"], str) and v["en"].strip() and isinstance(v["ar"], str) and v["ar"].strip()
+                    and v["ar_state"] in ("draft", "confirmed") for k, v in ms.items())
+                for ms in labels.values()):
+            problems.append(f"{where}: member_labels must map dimensions to members -> {{en, ar, ar_state}}")
+            labels = {}
         columns = sorted(set(dims.values()) | {c for v in attrs.values() for c in v} | set(sens)
                          | ({t["self_column"]} if isinstance(t.get("self_column"), str) else set()))
         grain = t.get("grain")
@@ -188,7 +221,7 @@ def convert_marts(doc):
             problems.append(f"{where}: grain must be given (what one row is)")
         rules = {"grain": grain, "roles": roles, "row_filter": rf, "self_column": t.get("self_column"),
                  "dimensions": dims, "required_dimensions": t.get("required_dimensions", []),
-                 "attributes": attrs, "sensitive_columns": sens}
+                 "attributes": attrs, "sensitive_columns": sens, "member_labels": labels}
         out[name] = {**rules, "columns": columns,
                      "rules_sha256": hashlib.sha256(
                          json.dumps(rules, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()}
@@ -201,10 +234,11 @@ REPORT_KEYS = {"id", "kind", "domain", "title", "title_ar_state", "roles", "publ
                "print", "source_note", "filters", "formats", "queries", "views"}
 DOMAINS = {"calls", "incidents", "resources", "performance", "operations"}
 RANGES = {"today", "yesterday", "last_7_days", "last_30_days"}
-FORMATS = {"integer", "decimal", "percent", "duration"}
 GRANULARITIES = {"day", "week", "month", "quarter", "year"}
 CHARTS = {"bar", "line"}
-STACKS = {"none", "stacked", "percent"}
+# No "percent" stack: shares are computed by the service from the registry, never in the browser (LD-05 5.2, Mac
+# side 2026-12-01) -- a share chart stacks a ratio metric (M-C11)
+STACKS = {"none", "stacked"}
 
 
 def _text(v, where, problems, ar_optional=True):
@@ -354,9 +388,12 @@ def convert_report(doc, file_id, metrics, marts):
         p.append(f"{w}: a dimension is given twice in filters")
 
     used = {c for q in queries.values() for c in q["metrics"]}
+    # Display options only: the unit (registry) decides integer, duration or percent (DD-102 note 2026-12-01)
     formats = doc.get("formats", {})
-    if not isinstance(formats, dict) or not all(isinstance(v, str) and v in FORMATS for v in formats.values()):
-        p.append(f"{w}: formats must map metric codes to one of {sorted(FORMATS)}")
+    if not isinstance(formats, dict) or not all(
+            isinstance(v, dict) and set(v) == {"decimals"} and isinstance(v["decimals"], int)
+            and not isinstance(v["decimals"], bool) and 0 <= v["decimals"] <= 3 for v in formats.values()):
+        p.append(f"{w}: formats must map metric codes to {{decimals: 0 to 3}} (the unit decides the rest)")
         formats = {}
     for c in formats:
         if c not in used:
@@ -393,8 +430,8 @@ def convert_report(doc, file_id, metrics, marts):
             shown |= set(names)
             views.append({"kind": "table", "title": vt, "queries": names, "columns": cols})
         else:
-            _unknown(v, {"kind", "title", "query", "chart", "stack", "horizontal", "x", "split", "series", "sort"},
-                     vw, p)
+            _unknown(v, {"kind", "title", "query", "chart", "stack", "horizontal", "x", "split", "series", "sort",
+                         "target"}, vw, p)
             q = queries.get(v.get("query"))
             if q is None:
                 p.append(f"{vw}: query must name one of queries")
@@ -418,10 +455,19 @@ def convert_report(doc, file_id, metrics, marts):
             if sort is not None and not (isinstance(sort, dict) and set(sort) == {"by", "order"}
                                          and sort["by"] in q["metrics"] and sort["order"] in ("asc", "desc")):
                 p.append(f"{vw}: sort must be {{by: a metric of the query, order: asc or desc}}")
+            # A target line: a target_ parameter of one of the series' metrics (M-C05's target_rate)
+            target = v.get("target")
+            if target is not None:
+                tm = metrics.get(target.get("metric")) if isinstance(target, dict) else None
+                if not (isinstance(target, dict) and set(target) == {"metric", "param"} and tm is not None
+                        and target["metric"] in series and isinstance(target["param"], str)
+                        and target["param"].startswith(TARGET) and target["param"] in tm["params"]):
+                    p.append(f"{vw}: target must be {{metric: one of the series, param: a {TARGET}... parameter of it}}")
+                    target = None
             shown.add(v["query"])
             views.append({"kind": "chart", "title": vt, "query": v["query"], "chart": v.get("chart"),
                           "stack": stack, "horizontal": v.get("horizontal", False), "x": x, "split": split,
-                          "series": series, "sort": sort})
+                          "series": series, "sort": sort, "target": target})
     for name in queries:
         if name not in shown:
             p.append(f"{w}: query {name} is not shown by any view")

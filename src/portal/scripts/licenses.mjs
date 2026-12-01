@@ -32,6 +32,7 @@ const NOTICES = join(root, 'dist/third-party-notices.txt')
 const DISTRIBUTED = new Set(['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', '0BSD', 'CC0-1.0', 'OFL-1.1'])
 // Used only while building, never shipped: the same, plus what was actually found and is not GPL-class.
 // MPL-2.0: lightningcss, Vite's CSS processor (file-level copyleft on its own source; its output is not covered).
+// Approved for build-time use by the Mac side, 2026-12-01 (DD-102 note); never on the distributed list.
 const BUILD_ONLY = new Set([...DISTRIBUTED, 'MPL-2.0'])
 const SINGLE_COPY = ['react', 'react-dom', 'antd', '@ant-design/cssinjs']
 const SUPPLEMENT = join(root, 'licenses-supplement')

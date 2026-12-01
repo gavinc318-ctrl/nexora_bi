@@ -1,9 +1,9 @@
 // Unit tests of the portal's pure logic (node --test; no browser, no dependencies).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { chartOption, UnsupportedChart } from './chart.ts'
+import { chartOption } from './chart.ts'
 import { labelsFromMembers, memberLabel } from './dimensions.ts'
-import { formatDuration, formatMoment, formatValue, saudiDate } from './format.ts'
+import { displayFormat, formatDuration, formatMoment, formatValue, saudiDate } from './format.ts'
 import { dateRuns, incompleteDates, summarise } from './meta.ts'
 import { presetRange } from './range.ts'
 import { Rounds } from './rounds.ts'
@@ -12,23 +12,23 @@ import type { ChartView, QueryMeta, QueryResult } from './types.ts'
 
 test('numbers use Western Arabic digits in both languages', () => {
   for (const lang of ['ar', 'en'] as const) {
-    assert.match(formatValue(1234567, 'integer', lang), /^1.234.567$/)
-    assert.doesNotMatch(formatValue(0.873, 'percent', lang), /[٠-٩۰-۹]/)
-    assert.match(formatValue(0.873, 'percent', lang), /87\.3/)
+    assert.match(formatValue(1234567, { kind: 'integer' }, lang), /^1.234.567$/)
+    assert.doesNotMatch(formatValue(0.873, { kind: 'percent' }, lang), /[٠-٩۰-۹]/)
+    assert.match(formatValue(0.873, { kind: 'percent' }, lang), /87\.3/)
   }
 })
 
 test('missing values are a dash, never zero', () => {
-  assert.equal(formatValue(null, 'integer', 'en'), '–')
-  assert.equal(formatValue(undefined, 'percent', 'ar'), '–')
-  assert.equal(formatValue(0, 'integer', 'en'), '0')
+  assert.equal(formatValue(null, { kind: 'integer' }, 'en'), '–')
+  assert.equal(formatValue(undefined, { kind: 'percent' }, 'ar'), '–')
+  assert.equal(formatValue(0, { kind: 'integer' }, 'en'), '0')
 })
 
 test('durations', () => {
   assert.equal(formatDuration(5), '0:05')
   assert.equal(formatDuration(125.4), '2:05')
   assert.equal(formatDuration(3725), '1:02:05')
-  assert.equal(formatValue(61, 'duration', 'ar'), '1:01')
+  assert.equal(formatValue(61, { kind: 'duration' }, 'ar'), '1:01')
 })
 
 test('moments and days are Saudi time, year-month-day', () => {
@@ -86,7 +86,7 @@ test('member labels', () => {
 })
 
 const base = {
-  formats: { 'M-C01': 'integer' as const, 'M-C02': 'integer' as const },
+  formats: { 'M-C01': { kind: 'integer' as const }, 'M-C02': { kind: 'integer' as const } },
   metricNames: { 'M-C01': 'Inbound', 'M-C02': 'Answered' },
   label: (_d: string, m: unknown) => String(m),
   provisionalDates: ['2026-11-02'],
@@ -114,16 +114,15 @@ test('chart: right to left mirrors the time axis and moves the value axis', () =
   assert.equal(o.yAxis.position, 'right')
 })
 
-test('chart: split, stack, horizontal sort; percent stacking refused', () => {
+test('chart: split, stack, horizontal sort', () => {
   const r = [{ agent: '101', released_by: 'A', 'M-C11': 0.4 }, { agent: '101', released_by: 'B', 'M-C11': 0.6 }]
   const split: ChartView = { kind: 'chart', query: 'q', chart: 'bar', x: 'agent', split: 'released_by', stack: 'stacked', series: ['M-C11'] }
-  const o = chartOption({ ...base, formats: { 'M-C11': 'percent' }, view: split, rows: r, dir: 'ltr' }) as any
+  const o = chartOption({ ...base, formats: { 'M-C11': { kind: 'percent' } }, view: split, rows: r, dir: 'ltr' }) as any
   assert.deepEqual(o.series.map((s: any) => [s.name, s.stack, s.data]), [['A', 'total', [0.4]], ['B', 'total', [0.6]]])
   const sorted: ChartView = { kind: 'chart', query: 'q', chart: 'bar', x: 'date', horizontal: true, sort: { by: 'M-C01', order: 'desc' }, series: ['M-C01'] }
   const h = chartOption({ ...base, view: sorted, rows, dir: 'rtl' }) as any
   assert.deepEqual(h.yAxis.data, ['2026-11-02 (P)', '2026-11-01'])
   assert.equal(h.xAxis.inverse, true)
-  assert.throws(() => chartOption({ ...base, view: { ...split, stack: 'percent' }, rows: r, dir: 'ltr' }), UnsupportedChart)
 })
 
 test('incomplete result: not built and missing versions, not unclosed days, as date runs', () => {
@@ -145,4 +144,34 @@ test('rounds: a slow earlier round answering late is dropped', () => {
   const second = r.start()           // the conditions changed while the first was still out
   assert.equal(r.isLatest(first), false)
   assert.equal(r.isLatest(second), true)
+})
+
+test('display follows the unit; a report chooses decimals only', () => {
+  assert.deepEqual(displayFormat('seconds', 'avg'), { kind: 'duration' })
+  assert.deepEqual(displayFormat('ratio', 'ratio'), { kind: 'percent' })
+  assert.deepEqual(displayFormat('ratio', 'avg'), { kind: 'percent' })        // occupancy: a share, averaged
+  assert.deepEqual(displayFormat('count', 'count'), { kind: 'integer' })
+  assert.deepEqual(displayFormat('count', 'avg', 1), { kind: 'decimal', decimals: 1 })   // agents on duty per hour
+  assert.deepEqual(displayFormat('code', 'n/a'), { kind: 'code' })
+  assert.deepEqual(displayFormat(null, 'ratio'), { kind: 'percent' })            // a registry before change 0019
+  assert.equal(formatValue(3.25, { kind: 'decimal', decimals: 1 }, 'en'), '3.3')
+  assert.equal(formatValue('A2', { kind: 'code' }, 'ar'), 'A2')
+})
+
+test('chart: a target line, kept in view', () => {
+  const view: ChartView = { kind: 'chart', query: 'q', chart: 'line', x: 'date', series: ['M-C01'] }
+  const o = chartOption({ ...base, view, rows, dir: 'rtl', target: { value: 9, label: 'Target 9 (provisional)' } }) as any
+  assert.deepEqual(o.series[0].markLine.data, [{ yAxis: 9 }])
+  assert.equal(o.series[0].markLine.label.formatter, 'Target 9 (provisional)')
+  assert.equal(o.yAxis.max({ max: 5 }), 9)
+  assert.equal(o.yAxis.max({ max: 12 }), 12)
+  const none = chartOption({ ...base, view, rows, dir: 'ltr' }) as any
+  assert.equal(none.series[0].markLine, undefined)
+})
+
+test('coded members are named by the service, in the interface language', () => {
+  const ms: Record<string, string | null>[] = [{ member: 'caller', label_en: 'Caller', label_ar: 'المتصل' }, { member: 'odd' }]
+  assert.equal(memberLabel('released_by', 'caller', labelsFromMembers(ms, [], 'ar')), 'المتصل')
+  assert.equal(memberLabel('released_by', 'caller', labelsFromMembers(ms, [], 'en')), 'Caller')
+  assert.equal(memberLabel('released_by', 'odd', labelsFromMembers(ms, [], 'en')), 'odd')
 })

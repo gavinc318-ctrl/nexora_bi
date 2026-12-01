@@ -25,7 +25,7 @@
 | `print` | `{orientation: portrait \| landscape}`。打印 A4，表头跨页重复 |
 | `source_note` | `{en, ar}` 或 `null`：页面常驻、随页脚打印的来源标注 |
 | `filters` | `[{dimension, roles}]`：用户可筛选的维度。每个查询的表都要有这个维度；`roles` 省略为报表的全部角色，给了只对这些角色出现（R-04 的坐席筛选只给主管） |
-| `formats` | 指标编码 → `integer` · `decimal` · `percent` · `duration`（秒）。没写的按聚合方式：count / sum 为 integer，ratio 为 percent，avg 为 decimal |
+| `formats` | 指标编码 → `{decimals: 0 至 3}`，只选小数位。显示方式由注册表里指标的单位与聚合推出（DD-102 注 2026-12-01）：count 为整数（avg 时为小数）、seconds 为时长、ratio 为百分比、score 为小数、code 原样 |
 | `queries` | 名 → `{metrics, dimensions, granularity}`，各是一次 `POST /v1/query`：一个查询的指标必须在同一张 mart 表；维度是该表的维度，表的必选维度（`required_dimensions`）必须在内；`granularity` 默认 `day` |
 | `views` | 按顺序显示的表与图，见下 |
 
@@ -40,7 +40,8 @@
 | --- | --- |
 | `query` | 一个查询 |
 | `chart` | `bar` 或 `line` |
-| `stack` | `none`（默认）· `stacked` · `percent`，只用于柱图 |
+| `stack` | `none`（默认）· `stacked`，只用于柱图。没有 `percent`：占比由服务层按注册表算（比例指标，如 M-C11），不在浏览器里算（LD-05 5.2，2026-12-01 删） |
+| `target` | `{metric, param}`：在图上画目标线。metric 是本图的一个 series，param 是它在注册表里以 `target_` 开头的参数（M-C05 的 `target_rate`）；参数列在 `params_pending` 时线上标「暂定」 |
 | `horizontal` | 横向条图 |
 | `x` | 横轴维度 |
 | `split` | 可选：按这个维度的成员分出多条系列（R-09 按队列、R-05 按挂断方）；给了 `split` 只能有一个指标 |

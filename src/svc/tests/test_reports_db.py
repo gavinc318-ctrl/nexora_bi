@@ -45,8 +45,10 @@ def test_definition_carries_names_formats_and_params(client, token):
     assert d["title"] == "Service Level" and d["title_ar_state"] == "draft"
     assert d["queries"]["service"] == {"metrics": ["M-C05", "M-C06"], "dimensions": ["date", "queue"],
                                        "granularity": "day"}
-    assert d["formats"] == {"M-C05": "percent", "M-C06": "duration"}     # one given, one by aggregation
-    assert d["metrics"]["M-C05"]["params"] == {"x_seconds": 20}
+    # The units decide percent and duration; the definition adds decimals only (DD-102 note 2026-12-01)
+    assert d["formats"] == {}
+    assert (d["metrics"]["M-C05"]["unit"], d["metrics"]["M-C06"]["unit"]) == ("ratio", "seconds")
+    assert d["metrics"]["M-C05"]["params"] == {"x_seconds": 20, "target_rate": 0.9}
     assert d["filters"] == ["queue"]
 
 

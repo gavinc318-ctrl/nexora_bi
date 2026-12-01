@@ -21,7 +21,8 @@
     "problems": "Your account is not fully set up"
   },
   "common": {
-    "draftTranslation": "Arabic translation pending"
+    "draftTranslation": "Arabic translation pending",
+    "arabicDraft": "Arabic texts are drafts, pending review."
   },
   "catalogue": {
     "title": "Reports and dashboards",
@@ -107,7 +108,9 @@
     "updatingNoPrint": "Wait for the update to finish before printing",
     "updatingPrinted": "This page was being updated when it was printed. Wait for the update to finish and print again.",
     "incomplete": "Incomplete result",
-    "incompleteDetail": "The data for these dates is not ready yet, so they are not included:"
+    "incompleteDetail": "The data for these dates is not ready yet, so they are not included:",
+    "target": "Target {{value}}",
+    "targetPending": "(provisional, awaiting MOI confirmation)"
   },
   "error": {
     "metric_not_permitted": "This data is not available to your role",
@@ -136,12 +139,20 @@
     "fromStart": "from the beginning",
     "notImplemented": "not implemented",
     "failed": "The metric dictionary could not be loaded",
-    "none": "No metrics are available for your role yet."
+    "none": "No metrics are available for your role yet.",
+    "unit": "Unit"
   },
   "notFound": {
     "title": "Page not found"
   },
   "param": {
     "x_seconds": "X = {{value}} s"
+  },
+  "unit": {
+    "count": "Count",
+    "seconds": "Seconds (shown as a duration)",
+    "ratio": "Share (shown as a percentage)",
+    "score": "Score",
+    "code": "Code"
   }
 }

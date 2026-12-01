@@ -141,6 +141,7 @@ class MetricInfo(BaseModel):
     name: str
     name_ar_state: str
     aggregation: str
+    unit: str | None = Field(description="count · seconds · ratio · score · code")
     depends_unverified: bool
     dimensions: list[str]
     versions: list[MetricVersionInfo]
@@ -191,7 +192,9 @@ class ReportMetric(BaseModel):
     aggregation: str
     depends_unverified: bool
     metric_version: int = Field(description="The latest version; a query without a version uses each day's own")
-    params: dict[str, Any]
+    unit: str | None = Field(description="count · seconds · ratio · score · code: decides how the number is shown")
+    params: dict[str, Any] = Field(description="Parameters; those starting with target_ are goals (a chart's target)")
+    params_pending: list[str] = Field(description="Parameters whose value is provisional, awaiting confirmation")
 
 
 class ReportDefinitionResponse(BaseModel):
@@ -208,7 +211,8 @@ class ReportDefinitionResponse(BaseModel):
     queries: dict[str, dict[str, Any]] = Field(description="Name -> {metrics, dimensions, granularity}: one "
                                                            "POST /v1/query each")
     views: list[dict[str, Any]] = Field(description="Tables and charts in order (reports/README.md)")
-    formats: dict[str, Literal["integer", "decimal", "percent", "duration"]]
+    formats: dict[str, dict[str, int]] = Field(description="Metric code -> {decimals}: display options only; the "
+                                                           "unit decides integer, duration or percent")
     metrics: dict[str, ReportMetric]
 
 
@@ -228,6 +232,16 @@ def create_app(settings: Settings | None = None, verifier: TokenVerifier | None 
     app = FastAPI(title="OSS911 BI query API", version=__version__,
                   description="Metrics by dimensions over the published mart tables (DD-99 · LD-04 3.5). "
                               "Every response or refusal is audited; refusals carry their own error code.")
+
+    @app.middleware("http")
+    async def remember_client(request: Request, call_next):
+        """Where the request came from, for its audit row (audit.client_address: one trusted hop, the local front end)"""
+        token = audit.CLIENT_ADDRESS.set(audit.client_address(request.client.host if request.client else None,
+                                                                request.headers.get("x-forwarded-for")))
+        try:
+            return await call_next(request)
+        finally:
+            audit.CLIENT_ADDRESS.reset(token)
 
     if settings is not None:
         verifier = verifier or TokenVerifier.from_jwks(settings.oidc_issuer, settings.oidc_audience, settings.jwks_url)
@@ -258,7 +272,8 @@ def create_app(settings: Settings | None = None, verifier: TokenVerifier | None 
             sensitive_fields=(result or {}).get("_sensitive") or None,
             row_count=(result["_row_count"] if "_row_count" in result else
                        len(result.get("rows", result.get("members", result.get("metrics", []))))) if result else None,
-            duration_ms=int((time.monotonic() - started) * 1000), client=identity.client, request_digest=digest)
+            duration_ms=int((time.monotonic() - started) * 1000), client=identity.client, request_digest=digest,
+            client_address=audit.CLIENT_ADDRESS.get())
         try:
             audit.write(connect_audit, rec)
         except Exception:   # noqa: BLE001
@@ -345,7 +360,8 @@ def create_app(settings: Settings | None = None, verifier: TokenVerifier | None 
                     continue
                 items.append({
                     "code": code, "name": latest.name(locale), "name_ar_state": latest.name_ar_state,
-                    "aggregation": latest.aggregation, "depends_unverified": latest.depends_unverified,
+                    "aggregation": latest.aggregation, "unit": latest.unit,
+                    "depends_unverified": latest.depends_unverified,
                     "dimensions": sorted(rule.dimensions),
                     "versions": [{"metric_version": v.version,
                                   "effective_from": None if v.effective_from == dt.date.min else v.effective_from,

@@ -138,3 +138,9 @@
   summary: Report definitions (DD-102) -- meta.report_definition, the read-only copy of reports/*.yaml written by 46-metrics; the service layer answers GET /v1/reports and /v1/reports/{id} from it
   files:
     - changes/0018_report_definition.sql
+
+- id: "0019"
+  run_as: owner
+  summary: Metric units and pending parameters (meta.metric_registry.unit, params_pending), names of coded dimension members (meta.mart_rule.member_labels), the client's address in the audit (audit.access_log.client_address) -- DD-102 and DD-99 notes 2026-12-01
+  files:
+    - changes/0019_units_targets_labels_client_address.sql

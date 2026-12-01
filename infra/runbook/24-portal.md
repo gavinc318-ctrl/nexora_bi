@@ -11,7 +11,7 @@
   `src/portal` 有未提交改动时剧本停下
 - **许可扫描**（`scripts/licenses.mjs`，构建的一部分）：锁文件里每个包都查，按「实际打进产物的模块」判定是否随产品分发。
   随产品分发的只许 MIT · Apache-2.0 · BSD-2/3-Clause · ISC · 0BSD · CC0-1.0 · OFL-1.1；只在构建期用的另许 MPL-2.0
-  （`lightningcss`，待 Mac 侧确认）。清单外或缺许可即构建失败。结果登记 `compliance/portal-npm-licenses.csv`，与构建结果不一致也失败
+  （`lightningcss`，Mac 侧 2026-12-01 认可）。清单外或缺许可即构建失败。结果登记 `compliance/portal-npm-licenses.csv`，与构建结果不一致也失败
 - **第三方声明文件**：构建时生成 `third-party-notices.txt`（各包版权与许可原文），随静态文件交付，门户页脚有入口
 - **严格的内容安全策略**：脚本、样式、字体、图片只许同源，连接只许同源与 Keycloak 一处，**没有任何内联样式或脚本**。
   Ant Design 默认在运行时注入样式，做法见 `src/portal/src/antd-root.tsx` 文件头

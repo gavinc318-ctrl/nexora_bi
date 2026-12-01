@@ -29,6 +29,8 @@ class MetricVersion:
     mart_numerator: str | None
     mart_denominator: str | None
     params: dict = field(default_factory=dict)
+    unit: str | None = None                # count · seconds · ratio · score · code (change 0019)
+    params_pending: tuple[str, ...] = ()   # params whose value awaits confirmation
 
     @property
     def implemented(self) -> bool:
@@ -56,6 +58,7 @@ class MartRule:
     required_dimensions: frozenset[str]
     attributes: dict[str, list[str]]        # dimension name -> columns shown with a member
     sensitive_columns: dict[str, frozenset[str]] = field(default_factory=dict)   # column -> roles that may see it
+    member_labels: dict[str, dict[str, dict]] = field(default_factory=dict)      # dimension -> member -> {en, ar, ar_state}
 
     def may_see(self, role: str, column: str) -> bool:
         roles = self.sensitive_columns.get(column)
@@ -103,21 +106,21 @@ class Catalog:
                 """SELECT metric_code, metric_version, name_zh, name_en, name_ar, name_ar_state, aggregation,
                           is_published, depends_unverified,
                           CASE WHEN effective_from = '-infinity' THEN NULL ELSE effective_from END,
-                          mart_table, mart_column, mart_numerator, mart_denominator, params
+                          mart_table, mart_column, mart_numerator, mart_denominator, params, unit, params_pending
                      FROM meta.metric_registry ORDER BY metric_code, metric_version"""):
             metrics.setdefault(r[0], []).append(MetricVersion(
                 code=r[0], version=r[1], name_zh=r[2], name_en=r[3], name_ar=r[4], name_ar_state=r[5],
                 aggregation=r[6], published=r[7], depends_unverified=r[8], effective_from=r[9] or dt.date.min,
                 mart_table=r[10], mart_column=r[11], mart_numerator=r[12], mart_denominator=r[13],
-                params=dict(r[14] or {})))
+                params=dict(r[14] or {}), unit=r[15], params_pending=tuple(r[16] or ())))
         rules = {}
         for r in conn.execute(
                 """SELECT mart_table, grain, roles, row_filter, self_column, dimensions, required_dimensions,
-                          attributes, sensitive_columns FROM meta.mart_rule"""):
+                          attributes, sensitive_columns, member_labels FROM meta.mart_rule"""):
             rules[r[0]] = MartRule(
                 table=r[0], grain=r[1], roles=frozenset(r[2]), row_filter=r[3], self_column=r[4],
                 dimensions=dict(r[5]), required_dimensions=frozenset(r[6]), attributes=dict(r[7]),
-                sensitive_columns={k: frozenset(v) for k, v in r[8].items()})
+                sensitive_columns={k: frozenset(v) for k, v in r[8].items()}, member_labels=dict(r[9] or {}))
         reports = {r[0]: Report(id=r[0], roles=frozenset(r[1]), published=r[2], definition=r[3])
                    for r in conn.execute(
                        "SELECT report_id, roles, published, definition FROM meta.report_definition")}

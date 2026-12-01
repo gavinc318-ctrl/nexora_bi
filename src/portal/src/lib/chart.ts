@@ -2,8 +2,10 @@
 // browser. Rules carried here once rather than by each page (LD-05 3.1 · chapter 8 "chart wrapper"):
 //   * right-to-left: time runs from right to left and the value axis stands on the right; horizontal bars grow
 //     leftwards
-//   * nothing computed: each point is a value the service returned; a missing value is a gap, never 0. A
-//     percent-stacked chart would mean computing shares in the browser (LD-05 5.2): refused here
+//   * nothing computed: each point is a value the service returned; a missing value is a gap, never 0. There is no
+//     percent stacking (it would compute shares in the browser, LD-05 5.2): a share chart stacks a ratio metric
+//   * a target line (the registry's target_ parameter, DD-102 note 2026-12-01) is drawn dashed and labelled; the
+//     value axis always reaches it
 //   * provisional days (close_version 0) are drawn lighter and their axis label carries the provisional mark
 //   * tooltips are drawn on the canvas (renderMode richText): the HTML tooltip writes style attributes, which the
 //     portal's Content-Security-Policy refuses (src/antd-root.tsx)
@@ -22,17 +24,15 @@ export interface ChartInput {
   lang: Lang
   dir: 'ltr' | 'rtl'
   fontFamily: string
+  /** The target of view.target, resolved: its value and its label ("Target 90 % (provisional)") */
+  target?: { value: number; label: string } | null
 }
-
-export class UnsupportedChart extends Error {}
 
 type Cell = number | null
 
 export function chartOption(input: ChartInput): Record<string, unknown> {
   const { view, rows, formats, lang, dir } = input
-  if (view.stack === 'percent') {
-    throw new UnsupportedChart('percent stacking would compute shares in the browser (LD-05 5.2)')
-  }
+  const DECIMAL: Format = { kind: 'decimal' }
   const metrics = view.series && view.series.length ? view.series : Object.keys(formats)
   const xKey = (r: Row) => String(r[view.x] ?? '')
 
@@ -65,7 +65,7 @@ export function chartOption(input: ChartInput): Record<string, unknown> {
       const byX = new Map(rows.filter((r) => String(r[view.split!] ?? '') === mk).map((r) => [xKey(r), r[code] as Cell]))
       series.push({
         name: input.label(view.split, m[view.split]),
-        format: formats[code] ?? 'decimal',
+        format: formats[code] ?? DECIMAL,
         data: catKeys.map((k) => point(byX.get(k) ?? null, k)),
       })
     }
@@ -74,20 +74,23 @@ export function chartOption(input: ChartInput): Record<string, unknown> {
     for (const code of metrics) {
       series.push({
         name: input.metricNames[code] ?? code,
-        format: formats[code] ?? 'decimal',
+        format: formats[code] ?? DECIMAL,
         data: catKeys.map((k) => point((byX.get(k)?.[code] as Cell) ?? null, k)),
       })
     }
   }
 
   const rtl = dir === 'rtl'
-  const formatsUsed = [...new Set(series.map((s) => s.format))]
+  const formatsUsed = [...new Map(series.map((s) => [JSON.stringify(s.format), s.format])).values()]
   const axisFormat: Format | null = formatsUsed.length === 1 ? formatsUsed[0] : null
+  const target = input.target ?? null
   const valueAxis = {
     type: 'value',
-    axisLabel: { formatter: (v: number) => (axisFormat ? formatValue(v, axisFormat, lang) : formatValue(v, 'decimal', lang)) },
+    axisLabel: { formatter: (v: number) => (axisFormat ? formatValue(v, axisFormat, lang) : formatValue(v, DECIMAL, lang)) },
     position: view.horizontal ? undefined : rtl ? 'right' : 'left',
     inverse: view.horizontal ? rtl : false,
+    // the target line stays in view even when every value is below it
+    max: target ? (e: { max: number }) => Math.max(e.max, target.value) : undefined,
   }
   const categoryAxis = {
     type: 'category',
@@ -114,20 +117,28 @@ export function chartOption(input: ChartInput): Record<string, unknown> {
         const head = list[0]?.axisValueLabel ?? ''
         const lines = list.map((it) => {
           const v = typeof it.value === 'object' && it.value !== null ? (it.value as { value: Cell }).value : (it.value as Cell)
-          return `${it.seriesName}: ${formatValue(v, formatOf.get(it.seriesName) ?? 'decimal', lang)}`
+          return `${it.seriesName}: ${formatValue(v, formatOf.get(it.seriesName) ?? DECIMAL, lang)}`
         })
         return [head, ...lines].join('\n')
       },
     },
     xAxis: view.horizontal ? valueAxis : categoryAxis,
     yAxis: view.horizontal ? categoryAxis : valueAxis,
-    series: series.map((s) => ({
+    series: series.map((s, i) => ({
       name: s.name,
       type: view.chart,
       data: s.data,
       stack: stacked ? 'total' : undefined,
       connectNulls: false,
       showSymbol: view.chart === 'line' ? s.data.length <= 40 : undefined,
+      // one target line, on the first series (with split, every series is the same metric)
+      markLine: target && i === 0 ? {
+        silent: true,
+        symbol: 'none',
+        lineStyle: { type: 'dashed' },
+        label: { formatter: target.label, position: rtl ? 'insideStartTop' : 'insideEndTop' },
+        data: [view.horizontal ? { xAxis: target.value } : { yAxis: target.value }],
+      } : undefined,
     })),
   }
 }

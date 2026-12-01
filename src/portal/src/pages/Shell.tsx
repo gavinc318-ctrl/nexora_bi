@@ -48,6 +48,9 @@ export function Shell(props: { children: ReactNode }) {
         </Dropdown>
       </Layout.Header>
       <Layout.Content className="page-content">
+        {/* Every Arabic text is a draft until one review at the end of development (Gavin 2026-12-01): interface
+            texts, metric names, report titles, source notes, member names. Said once per page, on screen and in print */}
+        {lang === 'ar' && <Typography.Paragraph className="draft-arabic">{t('common.arabicDraft')}</Typography.Paragraph>}
         {me.problems.length > 0 && (
           <Typography.Paragraph type="warning" className="me-problems">{t('me.problems')}: {me.problems.join('; ')}</Typography.Paragraph>
         )}

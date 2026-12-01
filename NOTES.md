@@ -3209,3 +3209,53 @@ Gavin 已同意。三块的自定逐条看过，除下面「更正两处」外�
 - **请 Mac 侧登记**（DD-97 第七条的补充：「未结束的日子不是终态」）
 
 **部署**：这次动了 dbt，要换发布目录：45 → 50 → 60 → 62（见回复）。
+
+## 2026-12-01 开发机：Mac 侧一至七条已实现；待真机部署（runbook 26）
+
+逐条对应 Mac 侧 12-01 一节。部署顺序见 `infra/runbook/26-review-round-2026-12-01.md`（40 → 30 → 22 → 45 → 50 → 46 → 60 → 62）。
+
+**一、评审四项**（另两次提交已推：e259ed8、2470557）
+1. 报表页查询序号（`lib/rounds.ts`）、结果连同所答条件保存、更新中禁打印（按钮禁用 + 打印样式只出提示）。假环境浏览器验证：
+   慢请求在新条件之后返回被丢弃；改条件旧数立即消失；同条件刷新保留并标「Updating…」。端到端用例留第 ④ 块（Mac 侧要求的那一例）
+2. 每个面板列出 `not_built` · `version_not_found` 的日期，标「Incomplete result」，连续日期合并，与「No data」不同文字，打印保留；
+   全部未就绪时不显示「无数据」
+3. 每日汇总的 WARN 按当天一分钟步长的整条序列：起始值、峰值与时刻、最终值、几点恢复或「日终仍失败」。仍只读 Prometheus。接入程序 0.5.2
+4. `OSS911DigestStateMissing`：`absent(...{task="digest"})` 15 分钟，notify。promtool 测试加一组（状态缺失时响、DigestMissing 不响；状态在时不响）
+
+**二、第 ① 块五项**
+- 1–3：M-C16（`repeat_callers`）、M-C17（`calls`，挂断方为必选输出维度，`depends_unverified: true` 同 M-C11）、M-R16（`session_count`）、
+  M-R17（`open_session_count`，两条 `depends_unverified: true` 同 M-R02）写入 `metrics/metrics.yaml`；R-01、R-05、R-21 用上；
+  `metric_names_2026-12-01.csv` 已删；`check_refs.py` 四条临时 ALLOW 已删（照授权，只动这一处），校验通过
+- 4：M-C05 `params: {x_seconds: 20, target_rate: 0.9}`，`params_pending: [target_rate]`；报表图 `target: {metric, param}`，R-09 与 D-06 已加，
+  图上虚线标「Target 90.0% (provisional, awaiting MOI confirmation)」，阿语界面镜像
+- 5：`marts.yaml` 的 `member_labels`，成员接口返回 `label_en` · `label_ar` · `label_ar_state`。**成员取值按模型改了一处**：你的表里
+  `unclassified` 在模型里是 `unmapped`（`stg_icp_cdr_voice.release_source`），英文名照你的「Not classified」。`member_labels_2026-12-01.csv` 已删
+
+**三、第 ② 块**：① MPL-2.0 构建期认可，`licenses.mjs` 与 runbook 24 的「待确认」已改。② `audit.access_log.client_address`（inet）；
+只信任回环这一跳：对端是回环时取 `X-Forwarded-For` 最后一项（本机 HAProxy 追加的那项，之前各项是客户端自称的），否则取对端地址、
+忽略该头。单元测试 6 种情形
+
+**四、第 ③ 块**：① `stack: percent` 从格式删去，46 拒绝；门户去掉对应分支
+
+**六、更正**：1. 单位进注册表——见下「自定」
+
+**七、阿语**：开阿语时页面顶部一行「النصوص العربية مسودة بانتظار المراجعة.」，屏幕与打印都有；逐项标记照旧。审校表导出脚本按你说的放第 ④ 块之后
+
+**结构变更 0019**：`metric_registry.unit` · `metric_registry.params_pending` · `mart_rule.member_labels` · `audit.access_log.client_address`（只加列）。
+服务层 0.5.0：报表定义的 `metrics[*]` 多 `unit` · `params_pending`，`formats` 改为 `{code: {decimals}}`；字典多 `unit`
+
+**自定（4 项）**
+1. **单位取值五个**：count · seconds · ratio · score · code。你说的三个之外，M-P02 质量评分、M-P03 满意度是 score，M-R07 勤务等级是 code
+   （不是数量，原样显示）。聚合为 ratio 的必须是 ratio；ratio 也可与 avg 搭（M-R04 占用率）。69 条逐条定了，见 metrics.yaml
+2. **单位计入口径哈希**：所以这一次 65 条原有指标在 46 显示 `redefined`（开发期就地改，DD-97 第五条）。上线后改单位须新版本
+3. **`target_` 开头的参数不计入口径哈希**：目标不参与计算。若计入，上线后 MOI 把 90% 改成 85% 就成了新口径版本、新列，不合理。
+   `params_pending` 同样不计入。目标也不显示在指标名后（名后只显示参与计算的参数，如 X = 20 s）
+4. 0019 之前写入的旧版本行没有单位：同步时取同一指标最新版本的单位补上——至今的新版本只改过过滤与窗口，没改过单位
+
+**需定（1 项）**
+
+| # | 问题 | 建议 |
+| --- | --- | --- |
+| ① | 自定 3 改了「params 属口径」这条规则的范围（`target_` 例外）。LD-03 第 6 章与 DD-97 第五条是否随之写明 | 写明：目标与待确认标记不属口径；目标值的变更走发布、不升版本 |
+
+**连库测试**：`tools/svc_testdb.sh` 重建（含 0019）后服务层全部测试 **91 passed、0 skipped**；注册表 69 行全部有单位。门户纯逻辑测试 16 项、接入程序 7 个测试文件、promtool 全过。

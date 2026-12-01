@@ -24,8 +24,8 @@ import { Bidi } from '../components/Bidi'
 import { Chart } from '../components/Chart'
 import { PanelBoundary } from '../components/PanelBoundary'
 import { chartOption } from '../lib/chart'
-import { labelAttributes, labelsFromMembers, memberLabel, type MemberLabels } from '../lib/dimensions'
-import { formatMoment, formatValue } from '../lib/format'
+import { labelAttributes, labelsFromMembers, memberLabel, namedByAttributes, type MemberLabels } from '../lib/dimensions'
+import { displayFormat, formatMoment, formatValue } from '../lib/format'
 import { dateRuns, incompleteDates, summarise } from '../lib/meta'
 import { addDays, lastDay, presetRange, type DateRange } from '../lib/range'
 import { Rounds } from '../lib/rounds'
@@ -156,7 +156,12 @@ export function ReportView({ reportId, rangeOverride, embedded }: Props) {
     for (const [name, q] of Object.entries(def.queries)) {
       const out = outcomes[name]
       const table = out && 'result' in out ? out.result.meta.table : null
-      for (const d of q.dimensions) if (!wanted.has(d) && labelAttributes(d, lang).length) wanted.set(d, { metric: q.metrics[0], table })
+      // agents and queues by their attributes; coded dimensions come with their names (released_by)
+      for (const d of q.dimensions) {
+        if (!wanted.has(d) && d !== 'date' && d !== 'hour' && (labelAttributes(d, lang).length || !namedByAttributes(d))) {
+          wanted.set(d, { metric: q.metrics[0], table })
+        }
+      }
     }
     for (const d of def.filters) {
       if (!wanted.has(d)) {
@@ -170,7 +175,7 @@ export function ReportView({ reportId, rangeOverride, embedded }: Props) {
       try {
         const res = await api.get<{ members: Record<string, string | null>[] }>(
           `/dimensions/${encodeURIComponent(dim)}/members`, { metric, from: range.from, to: range.to, attributes: attrs })
-        return [dim, labelsFromMembers(res.members, attrs), res.members.map((m) => String(m.member))] as const
+        return [dim, labelsFromMembers(res.members, attrs, lang), res.members.map((m) => String(m.member))] as const
       } catch {
         return [dim, new Map() as MemberLabels, [] as string[]] as const
       }
@@ -203,14 +208,20 @@ export function ReportView({ reportId, rangeOverride, embedded }: Props) {
   const meta = summarise(results)
   const label = (dim: string, m: Row[string]) => memberLabel(dim, m, labels[dim])
   const fontFamily = getComputedStyle(document.documentElement).getPropertyValue('--oss911-font-family').trim() || 'sans-serif'
-  // A metric's parameters belong to its name: "Answered within X seconds (X = 20 s)" (registry params, DD-97)
+  // A metric's parameters belong to its name: "Answered within X seconds (X = 20 s)" (registry params, DD-97).
+  // Targets (target_*) are goals, not part of the computation: drawn as a chart's target line, not named here
   const metricName = (code: string) => {
     const m = def.metrics[code]
     if (!m) return code
-    const params = Object.entries(m.params ?? {})
-      .map(([k, v]) => t(`param.${k}`, { value: String(v), defaultValue: `${k} = ${String(v)}` }))
+    const pending = new Set(m.params_pending ?? [])
+    const params = Object.entries(m.params ?? {}).filter(([k]) => !k.startsWith('target_'))
+      .map(([k, v]) => t(`param.${k}`, { value: String(v), defaultValue: `${k} = ${String(v)}` })
+        + (pending.has(k) ? ` ${t('meta.provisionalMark')}` : ''))
     return params.length ? `${m.name} (${params.join(lang === 'ar' ? '، ' : ', ')})` : m.name
   }
+  // How each number is shown: from the metric's unit and aggregation (registry); the definition adds decimals only
+  const formatOf = (code: string) =>
+    displayFormat(def.metrics[code]?.unit, def.metrics[code]?.aggregation, def.formats[code]?.decimals)
   const ownOnly = meta.rowScopes.some((s) => s.startsWith('self:'))
 
   const header = (
@@ -366,7 +377,7 @@ export function ReportView({ reportId, rangeOverride, embedded }: Props) {
       })),
       ...(joined?.metrics ?? []).map((code) => ({
         key: code, dataIndex: code, title: metricHeader(code), align: 'end' as const,
-        render: (v: number | null) => <Bidi>{formatValue(v, def.formats[code] ?? 'decimal', lang)}</Bidi>,
+        render: (v: number | null) => <Bidi>{formatValue(v, formatOf(code), lang)}</Bidi>,
       })),
     ]
     return (
@@ -393,12 +404,20 @@ export function ReportView({ reportId, rangeOverride, embedded }: Props) {
     if (!state) {
       const result = (outcomes[view.query] as { result: QueryResult }).result
       const series = view.series && view.series.length ? view.series : def.queries[view.query].metrics
-      const formats = Object.fromEntries(series.map((c) => [c, def.formats[c] ?? 'decimal']))
+      const formats = Object.fromEntries(series.map((c) => [c, formatOf(c)]))
+      // The target line: the registry's value, marked provisional while it awaits confirmation
+      const tm = view.target ? def.metrics[view.target.metric] : undefined
+      const tv = view.target && tm ? tm.params?.[view.target.param] : undefined
+      const target = view.target && typeof tv === 'number' ? {
+        value: tv,
+        label: t('meta.target', { value: formatValue(tv, formatOf(view.target.metric), lang) })
+          + (tm!.params_pending?.includes(view.target.param) ? ` ${t('meta.targetPending')}` : ''),
+      } : null
       const option = chartOption({
         view: { ...view, series }, rows: result.rows, formats,
         metricNames: Object.fromEntries(series.map((c) => [c, metricName(c)])), label,
         provisionalDates: meta.provisionalDates, provisionalMark: t('meta.provisionalMark'),
-        lang, dir: lang === 'ar' ? 'rtl' : 'ltr', fontFamily,
+        lang, dir: lang === 'ar' ? 'rtl' : 'ltr', fontFamily, target,
       })
       body = <Chart option={option} label={view.title ?? series.map(metricName).join(', ')} />
     }

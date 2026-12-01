@@ -10,7 +10,8 @@
 -- Per metric, comparing metrics.yaml with the latest version in the registry:
 --   not in the registry          -> insert; effective_from as given, or -infinity (the first version covers history)
 --   same version, same definition-> update what may change without a new version: names, domain, dimensions,
---                                   source tables, depends_unverified, published, the mart mapping (LD-03 chapter 6:
+--                                   source tables, depends_unverified, published, the mart mapping, which parameter
+--                                   values are pending, and targets (params target_*: goals, not hashed) (LD-03 chapter 6:
 --                                   a new dimension or a rewrite with the same result is not a new version)
 --   same version, new definition -> before go-live (pre_production = true): update in place, "redefined" (DD-97
 --                                   item five: changes before production do not bump the version);
@@ -65,7 +66,7 @@ BEGIN
                 metric_code, metric_version, subject_domain, name_zh, name_en, name_ar, name_ar_state, definition,
                 grain, aggregation, measure, entity_date, retrospective, params, dimensions, source_tables,
                 depends_unverified, is_published, mart_table, mart_column, mart_numerator, mart_denominator,
-                effective_from, definition_sha256)
+                effective_from, definition_sha256, unit, params_pending)
             VALUES (
                 m->>'code', ver, m->>'domain', m->>'name_zh', m->>'name_en', m->>'name_ar', m->>'name_ar_state',
                 m->>'definition', m->>'grain', m->>'aggregation', m->>'measure', m->>'entity_date',
@@ -77,7 +78,8 @@ BEGIN
                 coalesce((m->>'effective_from')::date,
                          CASE WHEN action = 'inserted' THEN '-infinity'::date
                               ELSE (now() AT TIME ZONE 'Asia/Riyadh')::date END),
-                m->>'definition_sha256');
+                m->>'definition_sha256', m->>'unit',
+                ARRAY(SELECT jsonb_array_elements_text(m->'params_pending')));
 
         ELSIF ver < cur.metric_version THEN
             RAISE EXCEPTION 'Metric %: metrics.yaml has version %, the registry already has version %. Versions only go forward',
@@ -102,7 +104,8 @@ BEGIN
                    mart_table = m->>'mart_table', mart_column = m->>'mart_column',
                    mart_numerator = m->>'mart_numerator', mart_denominator = m->>'mart_denominator',
                    effective_from = coalesce((m->>'effective_from')::date, r.effective_from),
-                   definition_sha256 = m->>'definition_sha256',
+                   definition_sha256 = m->>'definition_sha256', unit = m->>'unit',
+                   params_pending = ARRAY(SELECT jsonb_array_elements_text(m->'params_pending')),
                    updated_at = now()
              WHERE r.metric_code = cur.metric_code AND r.metric_version = cur.metric_version
                AND (r.subject_domain, r.name_zh, r.name_en,
@@ -110,7 +113,7 @@ BEGIN
                     CASE WHEN r.name_ar_state = 'confirmed' THEN NULL ELSE r.name_ar_state END,
                     r.dimensions, r.source_tables, r.depends_unverified, r.is_published,
                     r.mart_table, r.mart_column, r.mart_numerator, r.mart_denominator, r.definition_sha256,
-                    r.effective_from)
+                    r.effective_from, r.unit, r.params_pending, r.params)
                    IS DISTINCT FROM
                    (m->>'domain', m->>'name_zh', m->>'name_en',
                     CASE WHEN r.name_ar_state = 'confirmed' THEN NULL ELSE m->>'name_ar' END,
@@ -119,7 +122,8 @@ BEGIN
                     ARRAY(SELECT jsonb_array_elements_text(m->'source_tables')),
                     (m->>'depends_unverified')::boolean, (m->>'published')::boolean,
                     m->>'mart_table', m->>'mart_column', m->>'mart_numerator', m->>'mart_denominator',
-                    m->>'definition_sha256', coalesce((m->>'effective_from')::date, r.effective_from));
+                    m->>'definition_sha256', coalesce((m->>'effective_from')::date, r.effective_from), m->>'unit',
+                    ARRAY(SELECT jsonb_array_elements_text(m->'params_pending')), m->'params');
             GET DIAGNOSTICS n = ROW_COUNT;
             action := CASE WHEN n = 0 THEN 'unchanged'
                            WHEN cur.definition_sha256 <> m->>'definition_sha256' THEN 'redefined'
@@ -131,6 +135,15 @@ BEGIN
                 CASE WHEN m->>'mart_table' IS NULL THEN 'not_implemented' ELSE 'implemented' END);
     END LOOP;
 END $$;
+
+-- Older versions written before change 0019 have no unit: they take their metric's latest unit. Sound for every
+-- version so far -- the new versions to date changed filters and windows, never what a unit of the number is; a
+-- later version that does change it has its own unit from the start (2026-12-01)
+UPDATE meta.metric_registry r
+   SET unit = l.unit
+  FROM (SELECT DISTINCT ON (metric_code) metric_code, unit FROM meta.metric_registry
+         ORDER BY metric_code, metric_version DESC) l
+ WHERE r.metric_code = l.metric_code AND r.unit IS NULL AND l.unit IS NOT NULL;
 
 -- Every mart mapping in the registry, older versions included, must point at existing columns
 DO $$
@@ -194,16 +207,17 @@ removed AS (
 ),
 upserted AS (
     INSERT INTO meta.mart_rule AS x (mart_table, grain, roles, row_filter, self_column, dimensions, required_dimensions,
-                                     attributes, sensitive_columns, rules_sha256)
+                                     attributes, sensitive_columns, member_labels, rules_sha256)
     SELECT m.mart_table, m.r->>'grain', ARRAY(SELECT jsonb_array_elements_text(m.r->'roles')), m.r->>'row_filter',
            m.r->>'self_column', m.r->'dimensions', ARRAY(SELECT jsonb_array_elements_text(m.r->'required_dimensions')),
-           m.r->'attributes', m.r->'sensitive_columns', m.r->>'rules_sha256'
+           m.r->'attributes', m.r->'sensitive_columns', coalesce(m.r->'member_labels', '{}'), m.r->>'rules_sha256'
       FROM m
     ON CONFLICT (mart_table) DO UPDATE
        SET grain = excluded.grain, roles = excluded.roles, row_filter = excluded.row_filter,
            self_column = excluded.self_column, dimensions = excluded.dimensions,
            required_dimensions = excluded.required_dimensions, attributes = excluded.attributes,
-           sensitive_columns = excluded.sensitive_columns, rules_sha256 = excluded.rules_sha256, synced_at = now()
+           sensitive_columns = excluded.sensitive_columns, member_labels = excluded.member_labels,
+           rules_sha256 = excluded.rules_sha256, synced_at = now()
      WHERE x.rules_sha256 IS DISTINCT FROM excluded.rules_sha256
     RETURNING x.mart_table, (xmax = 0) AS inserted
 )

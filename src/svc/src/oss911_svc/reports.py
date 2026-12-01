@@ -19,9 +19,6 @@ from .catalog import Catalog
 from .context import PermissionContext
 from .errors import ReportNotPermitted
 
-# Display format of a metric the definition does not name one for, by its aggregation
-DEFAULT_FORMAT = {"count": "integer", "sum": "integer", "ratio": "percent", "avg": "decimal"}
-
 
 def _text(value: dict | None, locale: str) -> str | None:
     if value is None:
@@ -41,13 +38,16 @@ def definition(catalog: Catalog, ctx: PermissionContext, report_id: str, locale:
     if rep is None or not rep.visible_to(ctx.role):
         raise ReportNotPermitted("no such report for this role")
     d = rep.definition
-    metrics, formats = {}, {}
+    metrics = {}
     for code in rep.metric_codes:
         latest = catalog.metrics[code][-1]
+        # The unit decides how a number is shown (DD-102 note 2026-12-01); the definition's formats only add decimals
         metrics[code] = {"name": latest.name(locale), "name_ar_state": latest.name_ar_state,
-                         "aggregation": latest.aggregation, "depends_unverified": latest.depends_unverified,
-                         "metric_version": latest.version, "params": latest.params}
-        formats[code] = d["formats"].get(code) or DEFAULT_FORMAT.get(latest.aggregation, "decimal")
+                         "aggregation": latest.aggregation, "unit": latest.unit,
+                         "depends_unverified": latest.depends_unverified,
+                         "metric_version": latest.version, "params": latest.params,
+                         "params_pending": list(latest.params_pending)}
+    formats = {c: f for c, f in d["formats"].items() if c in metrics}
     views = [{**v, "title": _text(v.get("title"), locale)} for v in d["views"]]
     return {"id": rep.id, "kind": d["kind"], "domain": d["domain"], "title": _text(d["title"], locale),
             "title_ar_state": d["title_ar_state"], "defaults": d["defaults"], "refresh": d["refresh"],

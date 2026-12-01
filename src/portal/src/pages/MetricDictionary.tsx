@@ -62,6 +62,7 @@ export function MetricDictionary() {
               </>
             ),
           },
+          { key: 'unit', title: t('metrics.unit'), render: (_: unknown, m: MetricInfo) => (m.unit ? t(`unit.${m.unit}`) : '–') },
           { key: 'agg', title: t('metrics.aggregation'), render: (_: unknown, m: MetricInfo) => t(`aggregation.${m.aggregation}`, { defaultValue: m.aggregation }) },
           { key: 'dims', title: t('metrics.dimensions'), render: (_: unknown, m: MetricInfo) => m.dimensions.map((d) => t(`dimension.${d}`, { defaultValue: d })).join(lang === 'ar' ? '، ' : ', ') },
           {
