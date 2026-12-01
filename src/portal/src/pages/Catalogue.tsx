@@ -29,11 +29,12 @@ export function Catalogue() {
   const { reports, error } = useCatalogue()
   if (error) return <Alert type="error" showIcon title={t('catalogue.failed')} description={error.message} />
   if (!reports) return <Skeleton active />
-  if (!reports.length) return <Empty description={t('catalogue.none')} />
   const domains = [...new Set(reports.map((r) => r.domain))]
   return (
     <Flex vertical gap="large">
       <Typography.Title level={3}>{t('catalogue.title')}</Typography.Title>
+      {/* The page says what it is even when empty: a dispatcher's catalogue is empty until the CAD reports */}
+      {!reports.length && <Empty description={t('catalogue.none')} />}
       {domains.map((d) => (
         <Card key={d} title={t(`domain.${d}`, { defaultValue: d })} size="small">
           <List
