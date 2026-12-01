@@ -160,4 +160,26 @@ tests:
         exp_alerts:
           - exp_labels: {severity: page, task: heartbeat_check}
             exp_annotations: {summary: "The heartbeat check has no state: it never ran, or the exporter cannot read its state file"}
+      # No digest state either: its own absence rule, the two stale/failed rules being unable to fire
+      - eval_time: 14m
+        alertname: OSS911DigestStateMissing
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: OSS911DigestStateMissing
+        exp_alerts:
+          - exp_labels: {severity: notify, task: digest}
+            exp_annotations: {summary: "The daily digest has no state: its state file is gone or unreadable, so a digest that stopped would go unnoticed"}
+      - eval_time: 16m
+        alertname: OSS911DigestMissing
+        exp_alerts: []
+
+  # The digest's state present: no absence alert
+  - interval: 1m
+    input_series:
+      - series: 'oss911_alertpath_last_run_timestamp_seconds{job="oss911_monitor",instance="m",task="digest"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: OSS911DigestStateMissing
+        exp_alerts: []
 

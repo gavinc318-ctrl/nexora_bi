@@ -131,7 +131,8 @@ class FakePrometheus:
     def query_range(self, expr, start, end, step):
         if expr in self.fail:
             raise ValueError("Prometheus: bad_data")
-        return self.ranges.get(expr, [])
+        r = self.ranges.get(expr, [])
+        return r(start, end, step) if callable(r) else r
 
 
 DAY = date(2026, 11, 23)
@@ -176,21 +177,30 @@ class DigestTest(unittest.TestCase):
         self.assertIn("cannot vouch", msg["body"])
 
     def test_warn_changed_and_unchanged(self):
+        """Over the day's series (Mac side review 2026-12-01): a test that went 0 -> 100 -> 0 is reported, with its
+        peak and recovery; unchanged ones on one line with how long"""
         expr = 'oss911_test_failures{severity="warn"}'
         a = {"dag_id": "build_icp_cdr_voice", "node": "fact_call_leg_without_dimension", "severity": "warn"}
         b = {"dag_id": "build_icp_cdr_voice", "node": "fact_call_leg_without_first_leg", "severity": "warn"}
         c = {"dag_id": "maintenance_checks", "node": "agent_day_reconciles_with_legs", "severity": "warn"}
+        d = {"dag_id": "build_icp_agent_day", "node": "agent_day_totals_decrease", "severity": "warn"}
+        z = {"dag_id": "build_icp_agent_day", "node": "agent_day_columns_match_contract", "severity": "warn"}
         lookback_start = END - 14 * 86400
-        hist = [(a, [(lookback_start + 3600 * h, 1.0) for h in range(0, 337)]),
-                (b, [(lookback_start + 3600 * h, 1.0 if h < 300 else 3.0) for h in range(0, 337)])]
-
-        def at(t):
-            return [(a, 1.0), (b, 3.0), (c, 0.0)] if t.timestamp() >= END - 1 else [(a, 1.0), (b, 1.0), (c, 2.0)]
-        msg = self.build(FakePrometheus(instant={expr: at}, ranges={expr: hist}))
+        hourly = [(a, [(lookback_start + 3600 * h, 1.0) for h in range(0, 337)])]
+        day = [
+            (a, [(START + 60 * m, 1.0) for m in range(0, 1441)]),                                  # 1 all day
+            (b, [(START + 60 * m, 1.0 if m < 600 else 3.0) for m in range(0, 1441)]),              # 1 -> 3
+            (c, [(START + 60 * m, 2.0 if m < 300 else 0.0) for m in range(0, 1441)]),              # 2 -> 0 at 05:00
+            (d, [(START + 60 * m, 100.0 if 600 <= m < 720 else 0.0) for m in range(0, 1441)]),     # 0 -> 100 -> 0
+            (z, [(START + 60 * m, 0.0) for m in range(0, 1441)]),                                  # 0 all day
+        ]
+        msg = self.build(FakePrometheus(ranges={expr: lambda start, end, step: day if step == 60 else hourly}))
         body = msg["body"]
-        self.assertIn("build_icp_cdr_voice / fact_call_leg_without_first_leg: 1 -> 3 row(s)", body)
-        self.assertIn("maintenance_checks / agent_day_reconciles_with_legs: 2 -> 0 row(s)", body)
+        self.assertIn("agent_day_totals_decrease: start 0, peak 100 at 10:00, end 0 row(s); recovered at 12:00", body)
+        self.assertIn("fact_call_leg_without_first_leg: start 1, peak 3 at 10:00, end 3 row(s); still failing", body)
+        self.assertIn("agent_day_reconciles_with_legs: start 2, peak 2 at 00:00, end 0 row(s); recovered at 05:00", body)
         self.assertIn("fact_call_leg_without_dimension: 1 row(s), unchanged for 14+ days", body)
+        self.assertNotIn("agent_day_columns_match_contract", body)
 
     def test_daily_only_items(self):
         inst = {

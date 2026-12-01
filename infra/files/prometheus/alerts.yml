@@ -244,3 +244,13 @@ groups:
         labels: {severity: notify}
         annotations:
           summary: "The daily digest's last run failed (journalctl -u oss911-digest)"
+
+      # Both rules above need the digest's state: without it (the state file lost, or unreadable by the exporter)
+      # neither can fire, and the digest's absence would be silent (Mac side review 2026-12-01, DD-100 note). 56
+      # writes a first state at installation, so a short fixed grace is enough -- unlike "not run for 26 hours"
+      - alert: OSS911DigestStateMissing
+        expr: absent(oss911_alertpath_last_run_timestamp_seconds{task="digest"})
+        for: 15m
+        labels: {severity: notify}
+        annotations:
+          summary: "The daily digest has no state: its state file is gone or unreadable, so a digest that stopped would go unnoticed"

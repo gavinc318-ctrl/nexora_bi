@@ -260,39 +260,60 @@ class Digest:
         return [r[2] for r in sorted(rows)] or ["  No alert fired."]
 
     def warns(self) -> list[str]:
+        """The WARN tests over the whole day, from the day's series -- not the start and the end alone, which read
+        0 -> 100 -> 0 as "no change" (Mac side review 2026-12-01, DD-100 note). Changed: any point of the day differs
+        from the first, and some point is above zero; shown as start, peak (and when), end, and whether and when it
+        recovered. Unchanged and above zero all day: one line, with how long it has been so."""
         if not self.served("checks"):
             return [self.no_data("checks")]
         expr = 'oss911_test_failures{severity="warn"}'
         key = lambda lab: (lab.get("dag_id", ""), lab.get("node", ""))   # noqa: E731
-        at_end = {key(l): v for l, v in self.prom.query(expr, self.end)}
-        at_start = {key(l): v for l, v in self.prom.query(expr, self.start)}
+        day = {key(l): pts for l, pts in self.prom.query_range(expr, self.start, self.end, STEP)}
         lookback = self.end - timedelta(days=WARN_LOOKBACK_DAYS)
         hist = {key(l): pts for l, pts in self.prom.query_range(expr, lookback, self.end, 3600)}
+        t0, t1, gap = self.start.timestamp(), self.end.timestamp(), 2 * STEP
+        hhmm = lambda t: f"{datetime.fromtimestamp(t, self.tz):%H:%M}"      # noqa: E731
         changed, unchanged = [], []
-        for k in sorted(set(at_end) | set(at_start)):
-            v, v0 = at_end.get(k), at_start.get(k)
+        for k in sorted(day):
+            pts = sorted(day[k])
+            if not pts:
+                continue
             name = f"{k[0]} / {k[1]}"
-            if v != v0:
-                if (v or 0) > 0 or (v0 or 0) > 0:
-                    changed.append(f"  {name}: {fmt_num(v0) if v0 is not None else 'none'} -> "
-                                   f"{fmt_num(v) if v is not None else 'none'} row(s)")
-            elif v and v > 0:
-                pts = hist.get(k, [])
-                since = None
-                for t, x in reversed(pts):
-                    if x != v:
-                        break
-                    since = t
-                if pts and since == pts[0][0] and pts[0][0] <= lookback.timestamp() + 3600:
-                    when = f"for {WARN_LOOKBACK_DAYS}+ days"
-                elif since is not None:
-                    when = f"since {datetime.fromtimestamp(since, self.tz):%Y-%m-%d %H:00}"
-                else:
-                    when = "all day"
-                unchanged.append(f"  {name}: {fmt_num(v)} row(s), unchanged {when}")
+            # Absent at the start or the end of the day (a test first run, or no longer run): "none"
+            v0 = pts[0][1] if pts[0][0] <= t0 + gap else None
+            v1 = pts[-1][1] if pts[-1][0] >= t1 - gap else None
+            values = [v for _, v in pts]
+            peak_t, peak = max(pts, key=lambda p: (p[1], -p[0]))
+            if peak <= 0:
+                continue                                      # zero all day, or appeared at zero
+            if v0 is not None and all(v == v0 for v in values) and v1 is not None:
+                unchanged.append(f"  {name}: {fmt_num(v0)} row(s), unchanged {self.unchanged_since(hist.get(k, []), v0, lookback)}")
+                continue
+            line = (f"  {name}: start {fmt_num(v0) if v0 is not None else 'none'}, peak {fmt_num(peak)} at "
+                    f"{hhmm(peak_t)}, end {fmt_num(v1) if v1 is not None else 'none'} row(s)")
+            last_bad = max(t for t, v in pts if v > 0)
+            back = next((t for t, v in pts if t > last_bad and v == 0), None)
+            if back is not None and v1 == 0:
+                line += f"; recovered at {hhmm(back)}"
+            elif v1 is not None and v1 > 0:
+                line += "; still failing at the end of the day"
+            changed.append(line)
         out = ["  Changed during the day:", *(changed or ["  (none)"])]
         out += ["  Unchanged (reported once a day only):", *(unchanged or ["  (none)"])]
         return out
+
+    def unchanged_since(self, pts: list[tuple[float, float]], v: float, lookback: datetime) -> str:
+        """How long the value has been v, from the hourly points of the last WARN_LOOKBACK_DAYS days"""
+        since = None
+        for t, x in reversed(sorted(pts)):
+            if x != v:
+                break
+            since = t
+        if pts and since == min(t for t, _ in pts) and since <= lookback.timestamp() + 3600:
+            return f"for {WARN_LOOKBACK_DAYS}+ days"
+        if since is not None:
+            return f"since {datetime.fromtimestamp(since, self.tz):%Y-%m-%d %H:00}"
+        return "all day"
 
     def daily_only(self) -> list[str]:
         out = []
