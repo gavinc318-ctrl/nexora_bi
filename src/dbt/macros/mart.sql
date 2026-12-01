@@ -197,10 +197,14 @@ blocked as (
     select min(o.date_key) as date_key from open_days o
      where o.date_key not in (select * from final)
 )
+-- Never today: a day not yet over is not final, whatever the sources say. Without this, a source whose first
+-- re-sweep day is still ahead (resweep_from in the future, as when a source is added) makes every open day "history",
+-- today included, and the night's run closes it with a few hours of data (found 2026-12-01)
 insert into mart_days (date_key, kind, close_version)
 select o.date_key, 'nightly', 1
   from open_days o
- where o.date_key < coalesce((select date_key from blocked), 2147483647);
+ where o.date_key < coalesce((select date_key from blocked), 2147483647)
+   and o.date_key < to_char({{ today }}, 'YYYYMMDD')::integer;
 
 -- Corrections: the last 7 closed days, recomputed; kept below only where they differ
 insert into mart_days (date_key, kind, close_version)

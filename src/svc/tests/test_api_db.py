@@ -310,7 +310,9 @@ def test_metrics_and_me(client, token):
     # Only what a call-taker may read: M-C01 is in a centre-level table, M-C08 is not implemented
     assert "M-C09" in by and "M-C01" not in by and "M-C08" not in by
     assert all("readable" not in x for x in m)
-    assert by["M-C15"]["versions"][-1]["implemented"]
+    assert by["M-C09"]["versions"][-1]["implemented"]
+    sup = {x["code"] for x in client.get("/v1/metrics", headers={"Authorization": token(**SUP)}).json()["metrics"]}
+    assert {"M-C01", "M-C15"} <= sup and "M-C08" not in sup     # centre-level for a supervisor; never the unimplemented
     me = client.get("/v1/me", headers={"Authorization": token(**CT)}).json()
     assert (me["user"], me["subject"], me["role"], me["agent_no"]) == ("ct101", "id-ct101", "call_taker", "101")
     legs = next(t for t in me["tables"] if t["table"] == "mart.legs__day_agent__handling")
