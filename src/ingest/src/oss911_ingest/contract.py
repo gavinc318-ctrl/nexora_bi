@@ -420,6 +420,27 @@ def validate_overrides(doc: dict, overrides: dict[str, str]) -> list[str]:
     return p
 
 
+# What M-01 shows of each hot-tunable parameter (LD-06 2.4): the contract setting it overrides, its bounds, and
+# whether it may only be raised. For display only -- validate_overrides above is the rule; a test keeps the two in step.
+HOT_PARAMS = {
+    "lookback_minutes":      {"setting": "window.lookback_minutes",      "max": LOOKBACK_MAX,      "raise_only": True},
+    "version_stale_days":    {"setting": "window.version_stale_days",    "max": STALE_DAYS_MAX,    "raise_only": False},
+    "midnight_skip_minutes": {"setting": "window.midnight_skip_minutes", "max": MIDNIGHT_SKIP_MAX, "raise_only": True},
+}
+
+
+def hot_params(doc: dict) -> list[dict]:
+    """The hot-tunable parameters that apply to this contract (those whose setting it has), with the contract's value
+    as the default: [{name, setting, default, min, max, raise_only}]."""
+    out = []
+    for name, p in HOT_PARAMS.items():
+        default = _at(doc, p["setting"])
+        if _int_in(default, 1, p["max"]):
+            out.append({"name": name, "setting": p["setting"], "default": default,
+                        "min": default if p["raise_only"] else 1, "max": p["max"], "raise_only": p["raise_only"]})
+    return out
+
+
 def effective_lookback_minutes(doc: dict, overrides: dict[str, str]) -> int:
     """Contract default, raised by a hot-tuned value if there is one. Call only after both have been validated."""
     default = doc["window"]["lookback_minutes"]

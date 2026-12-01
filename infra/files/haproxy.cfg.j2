@@ -61,10 +61,17 @@ frontend portal_http
     timeout http-request 10s
     # Requests outside what the two programs answer are cut here, before reaching either
     http-request deny deny_status 405 unless METH_GET or METH_HEAD or { method POST } { path_beg /v1/ }
-    # The client's address travels to the API in X-Forwarded-For (its audit does not record addresses yet, LD-07)
+    # The client's address travels to the APIs in X-Forwarded-For; their audit takes the last entry, the one added here
     option forwardfor
+    # The administration API first (step 11): a program of its own with its own database login (DD-74)
+    use_backend svc_admin_http if { path_beg /v1/admin/ } || { path /v1/admin }
     use_backend svc_http if { path_beg /v1/ } || { path /v1 }
     default_backend portal_static
+
+backend svc_admin_http
+    mode http
+    timeout server 60s
+    server svc_admin {{ svc_listen }}:{{ svc_admin_port }} check inter 5s
 
 backend svc_http
     mode http

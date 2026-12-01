@@ -1,6 +1,7 @@
 // Unit tests of the portal's pure logic (node --test; no browser, no dependencies).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { ageSeconds, checkParamInput, humanSeconds } from './admin.ts'
 import { chartOption } from './chart.ts'
 import { labelsFromMembers, memberLabel } from './dimensions.ts'
 import { displayFormat, formatDuration, formatMoment, formatValue, saudiDate } from './format.ts'
@@ -174,4 +175,25 @@ test('coded members are named by the service, in the interface language', () => 
   assert.equal(memberLabel('released_by', 'caller', labelsFromMembers(ms, [], 'ar')), 'المتصل')
   assert.equal(memberLabel('released_by', 'caller', labelsFromMembers(ms, [], 'en')), 'Caller')
   assert.equal(memberLabel('released_by', 'odd', labelsFromMembers(ms, [], 'en')), 'odd')
+})
+
+test('admin: a hot-tuned value as typed is checked against the shown bounds only', () => {
+  const p = { min: 15, max: 1440 }
+  assert.equal(checkParamInput('30', p), 'ok')
+  assert.equal(checkParamInput(' 15 ', p), 'ok')
+  assert.equal(checkParamInput('14', p), 'out_of_range')
+  assert.equal(checkParamInput('1441', p), 'out_of_range')
+  for (const bad of ['', '3.5', '-30', '30m', '١٥']) assert.equal(checkParamInput(bad, p), 'not_integer', bad)
+  assert.equal(ageSeconds(null), null)
+  assert.equal(ageSeconds('2026-12-01T10:00:00Z', new Date('2026-12-01T10:30:00Z')), 1800)
+})
+
+test('admin: spans of time say their units; one alert per source with its count', () => {
+  const u = { d: 'd', h: 'h', min: 'min', s: 's' }
+  assert.equal(humanSeconds(15273, u), '4 h 14 min')
+  assert.equal(humanSeconds(1200, u), '20 min')
+  assert.equal(humanSeconds(81.7, u), '1 min 22 s')
+  assert.equal(humanSeconds(3024000 + 4 * 3600 + 60, u), '35 d 4 h')
+  assert.equal(humanSeconds(0, u), '0 s')
+  assert.equal(humanSeconds(4200, u), '1 h 10 min')
 })

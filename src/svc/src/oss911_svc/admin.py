@@ -1,0 +1,360 @@
+"""The administration API (LD-06 · CLAUDE.md step 11): the consoles' only way to the database (LD-06 2.1).
+
+A program of its own -- same package as the query API, its own systemd unit, port, system account and database login
+(oss911_admin_svc, DD-74) -- so that the query path, the one called most and exposed most, holds no credential that
+can change a source's run parameters, the quarantine decisions or the reference data. The HTTP front end routes
+/v1/admin/ here (21-connection, haproxy.cfg.j2).
+
+    GET  /v1/admin/status                                 run status: the administrator's home page
+    GET  /v1/admin/sources                                M-01 source list
+    GET  /v1/admin/sources/{source_id}                    M-01 one source: parameters, run and change history
+    POST /v1/admin/sources/{source_id}/enabled            M-01 start / stop               (reason required)
+    POST /v1/admin/sources/{source_id}/params/{name}      M-01 set or remove a hot-tuned value (reason required)
+
+Every request: verify the token -> exactly one business role, and it must be admin (admin_only otherwise) -> one
+transaction on the primary: the work, the change log row of a write, and the request's audit.access_log row
+(action 'admin') -> commit -> respond. A change and its traces commit together or not at all; if the audit row cannot
+be written nothing is changed and nothing is returned (audit_unavailable). Refusals of a confirmed identity are
+audited in a transaction of their own; a token that does not verify is only logged (as the query API, DD-99 note
+2026-11-17 item three). Reads are audited too: the consoles show run history, quarantined batches and reference data
+(LD-06 2.5).
+
+Run by systemd as: uvicorn --factory oss911_svc.admin:serve (settings from /etc/oss911, config.AdminSettings).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import logging
+import time
+from typing import Any, Callable, Literal
+from zoneinfo import ZoneInfo
+
+import psycopg
+from fastapi import FastAPI, Header, Path, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from . import __version__, admin_sources, audit
+from .auth import Identity, Principal, TokenVerifier
+from .config import REPORT_TIMEZONE, AdminSettings
+from .errors import ADMIN_ALL, AdminOnly, ApiError, AuditUnavailable, RequestInvalid
+
+log = logging.getLogger("oss911_svc.admin")
+
+ADMIN_ROLE = "admin"
+SOURCE_ID = Path(pattern=r"^[a-z][a-z0-9_]{0,62}$", description="meta.source_contract.source_id")
+
+
+# ---------------------------------------------------------------- request and response models (the OpenAPI)
+class Reasoned(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=1, max_length=1000, description="Why: required for every change (LD-06 2.3)")
+
+
+class EnabledBody(Reasoned):
+    enabled: bool
+    expected: bool = Field(description="The state the console showed; refused (409) if the database holds another")
+
+
+class ParamBody(Reasoned):
+    value: str | None = Field(max_length=16, description="The new value; null removes the hot-tuned value")
+    expected: str | None = Field(max_length=16, description="The hot-tuned value the console showed (null: none)")
+
+
+class RunInfo(BaseModel):
+    started_at: dt.datetime
+    finished_at: dt.datetime | None
+    outcome: str
+    message: str | None
+
+
+class SourceRow(BaseModel):
+    source_id: str
+    connector: str
+    enabled: bool
+    contract_version: int
+    contract_synced_at: dt.datetime
+    watermark: str | None
+    watermark_success_at: dt.datetime | None
+    last_run: RunInfo | None
+    last_success_started_at: dt.datetime | None
+    quarantine_pending: int
+    quarantined_today: int
+    clarification_open: int
+    unmapped_columns: int
+
+
+class StatusSource(SourceRow):
+    thresholds: dict[str, float] = Field(description="The alert rules' thresholds for this source, from Prometheus")
+    alerts: list[str] = Field(description="Names of the alerts held for this source now")
+
+
+class Alert(BaseModel):
+    name: str | None
+    severity: str | None
+    state: str | None
+    active_since: str | None
+    summary: str | None
+    labels: dict[str, str]
+
+
+class Alerts(BaseModel):
+    available: bool = Field(description="false: Prometheus could not be read -- alert states unknown, not absent")
+    error: str | None
+    items: list[Alert]
+
+
+class Closing(BaseModel):
+    mart_table: str
+    latest_closed: dt.date | None
+    latest_published: dt.datetime | None
+
+
+class CheckSummary(BaseModel):
+    dag_id: str
+    checked_at: dt.datetime
+    command: str | None
+    errors: int
+    fails: int
+    warns: int
+    passed: int
+
+
+class StatusResponse(BaseModel):
+    generated_at: dt.datetime
+    alerts: Alerts
+    sources: list[StatusSource]
+    closing: list[Closing]
+    checks: list[CheckSummary]
+
+
+class SourcesResponse(BaseModel):
+    sources: list[SourceRow]
+
+
+class HotParam(BaseModel):
+    name: str
+    setting: str = Field(description="The contract setting it overrides, e.g. window.lookback_minutes")
+    default: int = Field(description="The contract's value (a release item)")
+    min: int
+    max: int
+    raise_only: bool = Field(description="Can only be raised above the contract's value; lowering is a release")
+    override: str | None
+    override_by: str | None
+    override_at: dt.datetime | None
+    effective: int
+
+
+class StrayParam(BaseModel):
+    name: str
+    value: str
+
+
+class Run(BaseModel):
+    run_id: str
+    contract_version: int
+    started_at: dt.datetime
+    finished_at: dt.datetime | None
+    watermark_from: str | None
+    watermark_to: str | None
+    row_count: int | None
+    outcome: str
+    message: str | None
+    duration_seconds: float | None
+
+
+class Change(BaseModel):
+    changed_at: dt.datetime
+    param_name: str
+    old_value: str | None
+    new_value: str | None
+    changed_by: str
+    reason: str
+    client_kind: str | None
+
+
+class SourceDetail(SourceRow):
+    target_raw: str | None
+    schedule: str | None
+    params: list[HotParam]
+    stray_params: list[StrayParam] = Field(description="Values held for settings this contract no longer has")
+    definition: dict[str, Any] = Field(description="The contract as released (read only; it changes by release)")
+    runs: list[Run]
+    changes: list[Change]
+
+
+class EnabledResponse(BaseModel):
+    source_id: str
+    enabled: bool
+
+
+class ParamResponse(BaseModel):
+    source_id: str
+    param: str
+    value: str | None
+
+
+class ErrorBody(BaseModel):
+    error: Literal[tuple(sorted({e.code for e in ADMIN_ALL} | {"internal_error"}))]   # type: ignore[valid-type]
+    message: str
+    detail: dict[str, Any] | None = None
+
+
+ERROR_RESPONSES = {s: {"model": ErrorBody} for s in sorted({e.status for e in ADMIN_ALL} | {500})}
+
+
+# ---------------------------------------------------------------- the application
+def _access_row(conn, identity: Identity, role: str, object_ref: str, started: float, digest: str | None,
+                row_count: int | None) -> None:
+    now = dt.datetime.now(ZoneInfo(REPORT_TIMEZONE))
+    conn.execute(
+        """insert into audit.access_log (date_key, user_principal, user_display, role_code, action, object_ref,
+                                         row_count, duration_ms, client_kind, request_digest, client_address)
+           values (%s, %s, %s, %s, 'admin', %s, %s, %s, %s, %s, %s)""",
+        (now.year * 10000 + now.month * 100 + now.day, identity.subject, identity.display, role, object_ref,
+         row_count, int((time.monotonic() - started) * 1000), audit.CLIENT_KINDS.get(identity.client or "", "api"),
+         digest, audit.CLIENT_ADDRESS.get()))
+
+
+def _digest(body: BaseModel | None) -> str | None:
+    """A request's digest for the audit: what was asked, without keeping it -- the reason text may name people."""
+    if body is None:
+        return None
+    return hashlib.sha256(json.dumps(body.model_dump(), sort_keys=True, default=str).encode()).hexdigest()
+
+
+def create_app(settings: AdminSettings | None = None, verifier: TokenVerifier | None = None,
+               connect: Callable | None = None, prometheus_url: str | None = None) -> FastAPI:
+    """settings=None builds the application for generating the OpenAPI only; tests pass their own connection."""
+    app = FastAPI(title="OSS911 BI administration API", version=__version__,
+                  description="The administration consoles' access to the database (LD-06). For the admin role "
+                              "only; every request, reads included, is audited; every change needs a reason.")
+
+    @app.middleware("http")
+    async def remember_client(request: Request, call_next):
+        token = audit.CLIENT_ADDRESS.set(audit.client_address(request.client.host if request.client else None,
+                                                                request.headers.get("x-forwarded-for")))
+        try:
+            return await call_next(request)
+        finally:
+            audit.CLIENT_ADDRESS.reset(token)
+
+    if settings is not None:
+        verifier = verifier or TokenVerifier.from_jwks(settings.oidc_issuer, settings.oidc_audience, settings.jwks_url)
+        connect = connect or (lambda: psycopg.connect(settings.dsn, user=settings.db_user,
+                                                      password=settings.db_password, prepare_threshold=None,
+                                                      application_name="oss911-admin-svc", connect_timeout=5))
+        prometheus_url = prometheus_url or settings.prometheus_url
+
+    def refuse(identity: Identity, principal: Principal | None, started: float, error: ApiError, object_ref: str,
+               digest: str | None) -> JSONResponse:
+        """Audit a refusal of a confirmed identity in its own transaction, then answer it."""
+        try:
+            with connect() as conn:
+                _access_row(conn, identity, principal.role if principal else "none", object_ref, started, digest, None)
+                conn.commit()
+        except Exception:   # noqa: BLE001
+            log.exception("audit write failed")
+            error = AuditUnavailable("the access could not be audited, so nothing is returned")
+        return JSONResponse(status_code=error.status, content=error.body())
+
+    def handle(authorization: str | None, object_ref: str, work: Callable, body: BaseModel | None = None,
+               count: Callable[[dict], int | None] = lambda r: None):
+        started = time.monotonic()
+        digest = _digest(body)
+        try:
+            identity = verifier.identify(authorization)
+        except ApiError as exc:
+            log.warning("unauthenticated request refused: %s", exc.message)
+            return JSONResponse(status_code=exc.status, content=exc.body())
+        principal = None
+        try:
+            principal = identity.principal()
+            if principal.role != ADMIN_ROLE:
+                raise AdminOnly(f"the administration consoles are for the {ADMIN_ROLE} role, not {principal.role}")
+        except ApiError as exc:
+            return refuse(identity, principal, started, exc, object_ref, digest)
+        actor = admin_sources.Actor(subject=identity.subject, display=identity.display,
+                                    client_kind=audit.CLIENT_KINDS.get(identity.client or "", "api"),
+                                    client_address=audit.CLIENT_ADDRESS.get())
+        try:
+            with connect() as conn:
+                result = work(conn, actor)
+                try:
+                    _access_row(conn, identity, principal.role, object_ref, started, digest, count(result))
+                except Exception:   # noqa: BLE001 -- the change goes with its trace or not at all
+                    log.exception("audit write failed")
+                    conn.rollback()
+                    raise AuditUnavailable("the access could not be audited, so nothing was changed or returned")
+                conn.commit()
+            return result
+        except ApiError as exc:
+            if isinstance(exc, AuditUnavailable):
+                return JSONResponse(status_code=exc.status, content=exc.body())
+            return refuse(identity, principal, started, exc, object_ref, digest)
+        except Exception:   # noqa: BLE001 -- logged with its traceback, answered without internals
+            log.exception("request failed")
+            error = ApiError("internal error")
+            error.status, error.code = 500, "internal_error"
+            return refuse(identity, principal, started, error, object_ref, digest)
+
+    @app.exception_handler(RequestValidationError)
+    async def _invalid(request: Request, exc: RequestValidationError):
+        started = time.monotonic()
+        problems = [{"field": ".".join(str(p) for p in e.get("loc", [])), "problem": e.get("msg")} for e in exc.errors()]
+        error = RequestInvalid("the request is malformed", problems=problems)
+        try:
+            identity = verifier.identify(request.headers.get("authorization"))
+        except ApiError as auth_error:
+            return JSONResponse(status_code=auth_error.status, content=auth_error.body())
+        try:
+            principal = identity.principal()
+        except ApiError:
+            principal = None
+        return await run_in_threadpool(refuse, identity, principal, started, error, request.url.path, None)
+
+    @app.get("/v1/admin/status", response_model=StatusResponse, responses=ERROR_RESPONSES, tags=["status"])
+    def status(authorization: str | None = Header(None)):
+        return handle(authorization, "/v1/admin/status",
+                      lambda conn, actor: admin_sources.status(conn, prometheus_url),
+                      count=lambda r: len(r["sources"]))
+
+    @app.get("/v1/admin/sources", response_model=SourcesResponse, responses=ERROR_RESPONSES, tags=["M-01"])
+    def source_list(authorization: str | None = Header(None)):
+        return handle(authorization, "/v1/admin/sources",
+                      lambda conn, actor: {"sources": admin_sources.sources(conn)},
+                      count=lambda r: len(r["sources"]))
+
+    @app.get("/v1/admin/sources/{source_id}", response_model=SourceDetail, responses=ERROR_RESPONSES, tags=["M-01"])
+    def source_detail(source_id: str = SOURCE_ID, authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/sources/{source_id}",
+                      lambda conn, actor: admin_sources.source_detail(conn, source_id),
+                      count=lambda r: len(r["runs"]))
+
+    @app.post("/v1/admin/sources/{source_id}/enabled", response_model=EnabledResponse, responses=ERROR_RESPONSES,
+              tags=["M-01"])
+    def set_enabled(body: EnabledBody, source_id: str = SOURCE_ID, authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/sources/{source_id}/enabled",
+                      lambda conn, actor: admin_sources.set_enabled(conn, actor, source_id, body.enabled,
+                                                                    body.expected, body.reason), body)
+
+    @app.post("/v1/admin/sources/{source_id}/params/{name}", response_model=ParamResponse, responses=ERROR_RESPONSES,
+              tags=["M-01"])
+    def set_param(body: ParamBody, source_id: str = SOURCE_ID,
+                  name: str = Path(pattern=r"^[a-z][a-z0-9_]{0,62}$"), authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/sources/{source_id}/params/{name}",
+                      lambda conn, actor: admin_sources.set_param(conn, actor, source_id, name, body.value,
+                                                                  body.expected, body.reason), body)
+
+    return app
+
+
+def serve() -> FastAPI:
+    """The factory systemd runs (uvicorn --factory)."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    return create_app(AdminSettings.load())

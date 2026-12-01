@@ -6,7 +6,7 @@
 #
 #   tools/svc_testdb.sh [work dir] [days of data]       defaults: ${TMPDIR:-/tmp}/oss911-svc-testdb, 34
 #
-# Prints the two export lines for the tests at the end; then, from src/svc:  python -m pytest -q
+# Prints the three export lines for the tests at the end; then, from src/svc:  python -m pytest -q
 # Takes about three minutes for 34 days (~360 000 call records). The cluster keeps running on its own socket in the
 # work dir; stop it with  pg_ctl -D <work dir>/pg stop.
 #
@@ -57,6 +57,7 @@ done
 "${P[@]}" -c "CREATE ROLE zz_ingest LOGIN IN ROLE oss911_ingest;
               CREATE ROLE zz_dbt    LOGIN IN ROLE oss911_transform;
               CREATE ROLE zz_svc    LOGIN IN ROLE oss911_query_svc;
+              CREATE ROLE zz_admin  LOGIN IN ROLE oss911_admin_svc;
               GRANT CONNECT ON DATABASE oss911 TO oss911_ingest, oss911_transform, oss911_query_svc"
 "${P[@]}" -Atc "SELECT sum(meta.ensure_monthly_partitions(c.oid::regclass::text, current_date - $DAYS - 31,
                                                           current_date + 62))
@@ -129,3 +130,5 @@ echo
 echo "export OSS911_SVC_TEST_DSN='host=$K port=$PGPORT dbname=oss911 user=zz_svc'"
 # The audit tests read the audit log back, write meta.user_department_map and rewrite a provisional day: the owner
 echo "export OSS911_SVC_TEST_AUDIT_DSN='host=$K port=$PGPORT dbname=oss911 user=postgres'"
+# The administration API's tests (test_admin_db.py): a login in oss911_admin_svc, the role the API runs as
+echo "export OSS911_SVC_TEST_ADMIN_DSN='host=$K port=$PGPORT dbname=oss911 user=zz_admin'"

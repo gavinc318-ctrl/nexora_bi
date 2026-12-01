@@ -144,3 +144,9 @@
   summary: Metric units and pending parameters (meta.metric_registry.unit, params_pending), names of coded dimension members (meta.mart_rule.member_labels), the client's address in the audit (audit.access_log.client_address) -- DD-102 and DD-99 notes 2026-12-01
   files:
     - changes/0019_units_targets_labels_client_address.sql
+
+- id: "0020"
+  run_as: owner
+  summary: The administration consoles' audit (LD-06 2.2 · 2.5, step 11) -- audit.access_log action 'admin' (every administration request, reads included); changed_by_display, client_kind and client_address on the three change logs
+  files:
+    - changes/0020_admin_audit.sql

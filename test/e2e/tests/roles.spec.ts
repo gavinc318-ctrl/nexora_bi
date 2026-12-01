@@ -7,7 +7,7 @@ const ROLES = [
   { user: 'ct101', role: 'call_taker', home: 'My day so far', homeReports: ['R-04', 'R-26'] },
   { user: 'sup1', role: 'supervisor', home: 'Centre performance', homeReports: ['D-06'] },
   { user: 'disp1', role: 'dispatcher', home: null, homeReports: [] },
-  { user: 'adm1', role: 'admin', home: null, homeReports: [] },
+  { user: 'adm1', role: 'admin', home: 'Run status', homeReports: [] },   // step 11: the run status page
 ]
 
 for (const r of ROLES) {
@@ -15,7 +15,7 @@ for (const r of ROLES) {
     await signIn(page, r.user)
     const expected = catalogueOf(r.role)
 
-    // Home: a page of its own for call takers and supervisors; the catalogue for the others
+    // Home: a page of its own for call takers, supervisors and administrators; the catalogue for the others
     if (r.home) {
       await expect(page.getByRole('heading', { name: r.home })).toBeVisible()
       for (const id of r.homeReports) await expect(page.locator(`.report-title a[href="/reports/${id}"]`)).toBeVisible()

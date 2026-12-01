@@ -20,7 +20,8 @@ sys.path.insert(0, os.path.join(INGEST, "src"))
 
 from oss911_ingest import cli                                     # noqa: E402
 from oss911_ingest.contract import (                              # noqa: E402
-    ContractError, effective_lookback_minutes, load_contract, validate_contract, validate_overrides)
+    HOT_PARAMS, ContractError, effective_lookback_minutes, hot_params, load_contract, validate_contract,
+    validate_overrides)
 
 CDR = os.path.join(REPO, "contracts", "if03a_icp_cdr.yaml")
 
@@ -204,6 +205,25 @@ class OverridesTest(unittest.TestCase):
     def test_unknown_parameter(self):
         for name in ("enabled", "interval_minutes", "batch_size"):
             self.assertIn("not a hot-tunable", validate_overrides(cdr(), {name: "1"})[0])
+
+    def test_hot_params_agree_with_the_rule(self):
+        """M-01 shows HOT_PARAMS; validate_overrides decides. For every parameter, on a contract that has its setting:
+        the shown bounds pass, one below the shown minimum and one above the maximum fail."""
+        doc = cdr()
+        doc["window"].update({"version_stale_days": 7, "midnight_skip_minutes": 20})
+        shown = {p["name"]: p for p in hot_params(doc)}
+        self.assertEqual(set(shown), set(HOT_PARAMS))
+        for name, p in shown.items():
+            self.assertEqual(validate_overrides(doc, {name: str(p["min"])}), [], name)
+            self.assertEqual(validate_overrides(doc, {name: str(p["max"])}), [], name)
+            self.assertTrue(validate_overrides(doc, {name: str(p["max"] + 1)}), name)
+            if p["min"] > 1:
+                self.assertTrue(validate_overrides(doc, {name: str(p["min"] - 1)}), name)
+            self.assertEqual(p["raise_only"], bool(validate_overrides(doc, {name: str(p["default"] - 1)})), name)
+
+    def test_hot_params_only_what_the_contract_has(self):
+        self.assertEqual([p["name"] for p in hot_params(cdr())], ["lookback_minutes"])
+        self.assertEqual(hot_params(cdr())[0]["default"], 15)
 
     def test_effective_lookback(self):
         self.assertEqual(effective_lookback_minutes(cdr(), {}), 15)

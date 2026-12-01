@@ -194,6 +194,7 @@ all:
       - "uvicorn"
       - "psycopg[binary]"
       - "PyJWT[crypto]"
+      - "PyYAML"               # the administration API imports oss911_ingest.contract (step 11; NOTES 2026-12-01)
       - "setuptools"
     svc_relock: false
     svc_port: 8090                          # 8080 Keycloak, 8081 Airflow
@@ -203,6 +204,12 @@ all:
     # the analytic replica's read-only pool for reads (oss911_ro, LD-08), the primary for the audit
     svc_dsn_analytic_read: "host=127.0.0.1 port={{ pgb_listen_port }} dbname={{ pg_database }}_txn"
     svc_dsn_audit_write: "host=127.0.0.1 port={{ pgb_listen_port }} dbname={{ pg_database }}_txn"
+    # The administration API (step 11): a program of its own beside the query API, same venv. Always the primary: its
+    # reads and writes go with their audit rows in one transaction. HAProxy's front end routes /v1/admin/ to it
+    svc_admin_port: 8092
+    svc_admin_dsn: "host=127.0.0.1 port={{ pgb_listen_port }} dbname={{ pg_database }}_txn"
+    # The Prometheus whose alerts the run status page shows (the thresholds are its rules', DD-100)
+    svc_prometheus_url: "http://127.0.0.1:{{ prometheus_port }}"
 
     # ---- The portal (DD-102 · step 10 block two, 62-portal.yml) ----
     # One origin for the portal and the API: HAProxy's HTTP front end routes /v1/ to the service layer and the rest
@@ -297,6 +304,10 @@ all:
       # short queries, no session state. Its own system account oss911mon (created by db_login.yml)
       - { name: monitor, role: oss911_monitor,  env_file: monitor.env, env_prefix: MONITOR_DB, file_owner: oss911mon,
           statement_timeout: 10s }
+      # The administration API (step 11, oss911_svc.admin, 60-svc.yml): its own login and system account, so that the
+      # query API's credentials cannot write what the consoles write (DD-74). The transaction pool, like the query API
+      - { name: svc_admin, role: oss911_admin_svc, env_file: svc-admin.env, env_prefix: SVC_ADMIN_DB,
+          file_owner: oss911admin, statement_timeout: 30s }
     # Initial partition window, monthly (DD-77): previous month, this month, three months ahead. From then on
     # orchestration calls meta.ensure_monthly_partitions to create future months in advance -- until orchestration is
     # in place the window runs out after partition_months_ahead months; then rerun the playbook to move it forward.

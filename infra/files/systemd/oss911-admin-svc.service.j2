@@ -1,0 +1,28 @@
+# Managed by infra/playbooks/60-svc.yml, do not edit by hand
+# The administration API (step 11, LD-06). Same venv as the query API, its own account and settings: it reads
+# /etc/oss911/svc-admin.conf and svc-admin.env (src/svc/src/oss911_svc/config.py AdminSettings); nothing secret
+# passes through this unit. The query API's account (oss911svc) cannot read svc-admin.env, nor this one svc.env.
+[Unit]
+Description=OSS911 BI administration API (dev)
+After=network-online.target pgbouncer.service
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=oss911admin
+Group=oss911admin
+WorkingDirectory=/var/lib/oss911admin
+ExecStart={{ venv_root }}/venv-svc/bin/uvicorn --factory oss911_svc.admin:serve --host {{ svc_listen }} --port {{ svc_admin_port }} --no-server-header
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/oss911admin
+
+[Install]
+WantedBy=multi-user.target

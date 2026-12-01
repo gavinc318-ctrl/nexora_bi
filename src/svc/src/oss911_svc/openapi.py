@@ -1,10 +1,10 @@
-"""Write the query API's OpenAPI document, generated from the code (DD-99 · LD-04 10.2).
+"""Write the OpenAPI documents, generated from the code (DD-99 · LD-04 10.2).
 
-    oss911-svc-openapi              print it
-    oss911-svc-openapi --check FILE exit 1 if FILE differs from what the code generates
+    oss911-svc-openapi [--admin]              print it: the query API's, or with --admin the administration API's
+    oss911-svc-openapi [--admin] --check FILE exit 1 if FILE differs from what the code generates
 
-The committed contracts/openapi/v1.json is the contract the front end builds on; the deployment runs --check against
-it, so code and contract cannot drift apart unnoticed.
+The committed contracts/openapi/v1.json and admin-v1.json are the contracts the front end builds on; the deployment
+runs --check against them, so code and contract cannot drift apart unnoticed.
 """
 
 from __future__ import annotations
@@ -12,16 +12,20 @@ from __future__ import annotations
 import json
 import sys
 
+from . import admin
 from .app import create_app
 
 
-def document() -> str:
-    return json.dumps(create_app().openapi(), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+def document(admin_api: bool = False) -> str:
+    app = admin.create_app() if admin_api else create_app()
+    return json.dumps(app.openapi(), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    text = document()
+    admin_api = argv[:1] == ["--admin"]
+    argv = argv[1:] if admin_api else argv
+    text = document(admin_api)
     if argv[:1] == ["--check"] and len(argv) == 2:
         with open(argv[1], encoding="utf-8") as fh:
             if fh.read() != text:
@@ -31,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{argv[1]} matches the code")
         return 0
     if argv:
-        print("usage: oss911-svc-openapi [--check FILE]", file=sys.stderr)
+        print("usage: oss911-svc-openapi [--admin] [--check FILE]", file=sys.stderr)
         return 2
     sys.stdout.write(text)
     return 0

@@ -14,15 +14,20 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "oss911-svc"
-version = "0.5.0"
-description = "OSS911 BI service layer: the query API over the mart tables"
+version = "0.6.0"
+description = "OSS911 BI service layer: the query API over the mart tables, and the administration API"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi",           # MIT; with Starlette (BSD-3) and pydantic (MIT)
     "uvicorn",           # BSD-3, without [standard]
     "psycopg[binary]",   # PostgreSQL driver, LGPL-3 (DD-86)
     "PyJWT[crypto]",     # access token verification, MIT; cryptography Apache-2.0 / BSD-3
+    "PyYAML",            # MIT; for oss911_ingest.contract, which the administration API imports (below)
 ]
+# The administration API checks hot-tuned values with the ingestion program's own contract rules (DD-88 item
+# fourteen: one set of rules). 60-svc.yml installs the oss911-ingest package into venv-svc with --no-deps; only its
+# contract module is imported, which needs PyYAML and the standard library. It is not listed above: it is our own
+# package from the repository, never resolved from an index.
 
 [project.scripts]
 oss911-svc-openapi = "oss911_svc.openapi:main"

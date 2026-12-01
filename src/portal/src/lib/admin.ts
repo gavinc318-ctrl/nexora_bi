@@ -1,0 +1,119 @@
+// The administration API's shapes (contracts/openapi/admin-v1.json; src/svc/src/oss911_svc/admin.py), and the small
+// pure helpers of the console pages. Whether something is late or failing is never decided here: that is the alert
+// rules' judgment, shown as Prometheus holds it (DD-100).
+
+export interface RunInfo {
+  started_at: string
+  finished_at: string | null
+  outcome: string
+  message: string | null
+}
+
+export interface SourceRow {
+  source_id: string
+  connector: string
+  enabled: boolean
+  contract_version: number
+  contract_synced_at: string
+  watermark: string | null
+  watermark_success_at: string | null
+  last_run: RunInfo | null
+  last_success_started_at: string | null
+  quarantine_pending: number
+  quarantined_today: number
+  clarification_open: number
+  unmapped_columns: number
+}
+
+export interface StatusSource extends SourceRow {
+  thresholds: Record<string, number>
+  alerts: string[]
+}
+
+export interface AlertItem {
+  name: string | null
+  severity: string | null
+  state: string | null
+  active_since: string | null
+  summary: string | null
+  labels: Record<string, string>
+}
+
+export interface StatusResponse {
+  generated_at: string
+  alerts: { available: boolean; error: string | null; items: AlertItem[] }
+  sources: StatusSource[]
+  closing: { mart_table: string; latest_closed: string | null; latest_published: string | null }[]
+  checks: { dag_id: string; checked_at: string; command: string | null; errors: number; fails: number; warns: number; passed: number }[]
+}
+
+export interface HotParam {
+  name: string
+  setting: string
+  default: number
+  min: number
+  max: number
+  raise_only: boolean
+  override: string | null
+  override_by: string | null
+  override_at: string | null
+  effective: number
+}
+
+export interface Run {
+  run_id: string
+  contract_version: number
+  started_at: string
+  finished_at: string | null
+  watermark_from: string | null
+  watermark_to: string | null
+  row_count: number | null
+  outcome: string
+  message: string | null
+  duration_seconds: number | null
+}
+
+export interface Change {
+  changed_at: string
+  param_name: string
+  old_value: string | null
+  new_value: string | null
+  changed_by: string
+  reason: string
+  client_kind: string | null
+}
+
+export interface SourceDetail extends SourceRow {
+  target_raw: string | null
+  schedule: string | null
+  params: HotParam[]
+  stray_params: { name: string; value: string }[]
+  definition: Record<string, unknown>
+  runs: Run[]
+  changes: Change[]
+}
+
+/** Seconds between two moments, or from a moment to now. */
+export function ageSeconds(iso: string | null, now: Date = new Date()): number | null {
+  return iso ? Math.max(0, (now.getTime() - new Date(iso).getTime()) / 1000) : null
+}
+
+/** A hot-tuned value as typed: an integer within [min, max], or the reason it is not. The service checks again with
+ * the contract's own rules; this only spares a round trip for an obvious slip. */
+export function checkParamInput(text: string, p: Pick<HotParam, 'min' | 'max'>): 'ok' | 'not_integer' | 'out_of_range' {
+  if (!/^[0-9]{1,5}$/.test(text.trim())) return 'not_integer'
+  const n = Number(text.trim())
+  return n < p.min || n > p.max ? 'out_of_range' : 'ok'
+}
+
+/** A span of seconds for people: "4 h 14 min", "20 min", "1 min 22 s", "35 d 4 h" -- the two largest units, in the
+ * given unit words (the language's). Not the H:MM:SS of report durations: "20:00" does not say whether it is minutes
+ * or hours. */
+export function humanSeconds(seconds: number, units: { d: string; h: string; min: string; s: string }): string {
+  const total = Math.round(seconds)
+  const parts: [number, string][] = [[Math.floor(total / 86400), units.d], [Math.floor(total / 3600) % 24, units.h],
+    [Math.floor(total / 60) % 60, units.min], [total % 60, units.s]]
+  const first = parts.findIndex(([n]) => n > 0)
+  if (first < 0) return `0 ${units.s}`
+  return parts.slice(first, first + 2).filter(([n]) => n > 0).map(([n, u]) => `${n} ${u}`).join(' ')
+}

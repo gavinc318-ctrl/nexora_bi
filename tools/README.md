@@ -31,7 +31,7 @@ python3 hd1.py        # HD-01 需求 → LLD/REF-HD-01-requirements.md（逐条�
 | `icp_idx.py` | 从 CloudICP 接口文档抽 396 个平台指标目录 → `3rd API/icp_indexes.csv` |
 | `icp_enum.py` | 从同一文档抽枚举值表 → `3rd API/icp_{device_type,call_type,release_cause}.csv` |
 | `check_refs.py` | 全局编号与引用一致性校验。退出码非零即不通过 |
-| `svc_testdb.sh` | 建服务层连库测试用的临时库（结构变更 → 契约 → 自带假 ICP 接入 → dbt → 指标同步 → 封账与一个更正日），约三分钟，不要 root；末尾打印 `OSS911_SVC_TEST_DSN` 等两行 `export`，再在 `src/svc` 下跑 `pytest`。开发工具，不交付 |
+| `svc_testdb.sh` | 建服务层连库测试用的临时库（结构变更 → 契约 → 自带假 ICP 接入 → dbt → 指标同步 → 封账与一个更正日），约三分钟，不要 root；末尾打印 `OSS911_SVC_TEST_DSN` 等三行 `export`（第三行是管理接口测试用的 `zz_admin`，属 `oss911_admin_svc`），再在 `src/svc` 下跑 `pytest`。开发工具，不交付 |
 | `arabic_review.py` | 阿语审校表：`export review.xlsx` 把界面文字、指标名、报表与面板标题、来源标注、成员名的阿语汇成一张表（键、英文、阿语草稿、状态、出现在哪一页），审校人只填「Reviewed Arabic」一列；`import review.xlsx [--dry-run]` 导回并置 confirmed。英文已变、占位符不符、东阿拉伯数字的行拒收；改完重新解析核对再写盘。开发工具，不交付 |
 
 ## 一条校验

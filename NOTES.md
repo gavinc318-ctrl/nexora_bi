@@ -3308,3 +3308,45 @@ Chromium 在开发机缺九个系统库，apt 装（runbook 27）。Playwright 1
 审校人填了导回即补上，不另改代码。
 
 **下一步**：第 11 步管理界面最小集（M-01 · M-03 · M-10，含管理员首页的运行状况页）。
+
+## 2026-12-01 开发机：第 11 步第 ① 块——管理接口地基、运行状况页（管理员首页）、M-01 启停与热调
+
+**分块**（第 11 步，CLAUDE.md 第 10 节）：① 地基 + 运行状况 + M-01；② M-03 隔离放行 / 丢弃（确认前显示涉及日期、行数、指标）
+与待澄清队列；③ M-10 译名待重新确认队列与主管标记；④ 端到端。部署见 runbook 28。
+
+**做了什么**
+- 管理接口 `oss911_svc.admin`：与查询接口同包同 venv，**自己的进程、systemd 单元、系统账户 oss911admin、端口 8092、
+  数据库登录 svc_admin（oss911_admin_svc）**；HAProxy 8000 的 `/v1/admin/` 转给它。只许 `admin` 角色（`admin_only`）。
+  每次请求（读也算）写 `audit.access_log`，写动作的变更留痕、访问留痕与改动同一事务提交。契约 `contracts/openapi/admin-v1.json`，
+  60 部署时核对。服务层 0.6.0
+- 五个接口：`GET /v1/admin/status`、`GET /v1/admin/sources`、`GET /v1/admin/sources/{id}`、
+  `POST …/enabled`、`POST …/params/{name}`（值为 null 即撤销热调）
+- 结构变更 0020：`access_log.action` 加 `admin`；三张变更留痕表加 `changed_by_display`、`client_kind`、`client_address`
+  （LD-06 2.2 留痕字段「从哪里」）。`changed_by` 记 sub，与 access_log 一致
+- 热调规则只有一套：接入程序 0.5.3 加 `HOT_PARAMS` / `hot_params()`（只供显示，规则仍是 `validate_overrides`，测试保证二者一致）；
+  60 把 oss911-ingest 以 `--no-deps` 装进 venv-svc，venv-svc 锁文件加 PyYAML 6.0.3（MIT，MANIFEST 与组件清单已登记；
+  组件清单此前一直缺 PyYAML，一并补上）
+- 门户：管理员首页 = 运行状况页；`/admin/sources/<id>` 源详情页。阿语草稿照第七条规则
+- 测试：管理接口连库 16 项（以 `zz_admin` 运行，权限与生产同一角色）+ 原 91 项 + 契约核对 2 项 = 109 项全过（用 svc_testdb.sh 重新建的库）；门户单元 18 项；
+  端到端在替身环境 34 项全过（新 `admin.spec.ts` 6 项；`roles.spec.ts` 的管理员首页改为运行状况页）。凭据扫描基线 30 → 31：config.py 读 svc-admin.env 口令的那行代码，与查询接口原有一行同一写法，不是凭据
+
+**自定 5 项，请 Mac 侧过目并登记**
+1. **管理接口是独立进程、独立登录**，不是查询接口里多开一个连接。DD-74 拆两个角色的理由是「查询路径被打穿也改不了管理数据」，
+   同一进程同时握有两份凭据，这条理由就只剩 SQL 注入一种情形。代价是多一个单元与一条 HAProxy 路由。LD-04 尚无管理接口一节，
+   接口形态（上面五个）也请补进 LD-04 或 LD-06
+2. **管理读也写 access_log**（新动作 `admin`）。LD-06 2.5 只明说了隔离区明细「查看即写审计」；我按「管理界面看到的都是运行与
+   参照数据」全部记，量很小
+3. **「照所见改」**：写请求带页面显示的旧值，库里已不同即 409 `changed_meanwhile`、不写。LD-06 没写这条；不加的话两位管理员
+   先后在旧页面上操作，后一位会在不知情下覆盖前一位
+4. **运行状况页不判断「是否超阈值」**：只显示 Prometheus 当前告警与各源阈值（从 `oss911_threshold` 读），事实从库里读。
+   Prometheus 读不到时明写「告警状态未知」。LD-06 3.1 表里「按三级新鲜度给阈值、超阈值标色」——阈值只有告警规则一处权威（DD-100），
+   页面不再写第二份
+5. **契约「来自哪个发布制品」暂不显示**：`meta.release_registry` 还没有人写（M-09 未做），只显示契约版本与同步时间
+
+**发现一处要写进界面规格的后果（已写进确认框）**：停用一个源期间，回扫 DAG 照常触发、接入程序见 `enabled = false` 即退出码 0，
+Airflow 把那几天的回扫记为成功、不会再补；恢复后这些日子缺回扫、不封账、`OSS911ResweepMissing` 触发，要人在 Airflow 里清掉
+那几天的 resweep 任务重跑。请 Mac 侧定：是否改为「停用时回扫以非零退出码结束」让 Airflow 自己留着待补（我倾向这样，但它改变
+「停用 = 什么都不做、退出 0」的既有约定，DD-84 注），或维持现状只在界面与 runbook 里写明
+
+**开发机上的真实告警**：运行状况页读到开发机 Prometheus 有 `OSS911HeartbeatCheckMissing`（urgent）与 `OSS911DigestStateMissing`。
+核实是 **56-alerting 从没在开发机上跑过**（无 oss911gw 账户、无 alertpath.conf、无两个定时器），告警正确。已写进 runbook 28 前提

@@ -79,3 +79,48 @@ class Settings:
             oidc_audience=need(conf, "SVC_OIDC_AUDIENCE", "svc.conf"),
             jwks_url=conf.get("SVC_OIDC_JWKS_URL") or f"{issuer}/protocol/openid-connect/certs",
         )
+
+
+@dataclass(frozen=True)
+class AdminSettings:
+    """The administration API's settings (oss911_svc.admin; LD-06 2.1 · DD-74). Its own files and its own database
+    login, so that the query path -- the most called, most exposed one -- holds no credential that can write the
+    permission matrix, the reference data or a source's run parameters:
+
+    svc-admin.conf  0644  written by 60-svc.yml
+                      SVC_ADMIN_DSN          connection string (host, port, dbname; no user or password): always the
+                                             primary -- every console write commits there with its audit row
+                      SVC_OIDC_ISSUER        as svc.conf
+                      SVC_OIDC_AUDIENCE      as svc.conf
+                      SVC_OIDC_JWKS_URL      optional, as svc.conf
+                      SVC_PROMETHEUS_URL     the Prometheus whose alert states the run status page shows (DD-100: the
+                                             thresholds live in its rules only), e.g. http://127.0.0.1:9090
+    svc-admin.env   0600  SVC_ADMIN_DB_USER, SVC_ADMIN_DB_PASSWORD (login in role oss911_admin_svc), by 40-schema.yml
+    """
+    dsn: str
+    db_user: str
+    db_password: str
+    oidc_issuer: str
+    oidc_audience: str
+    jwks_url: str
+    prometheus_url: str
+
+    @classmethod
+    def load(cls) -> "AdminSettings":
+        conf, env = _read("svc-admin.conf"), _read("svc-admin.env")
+
+        def need(values, key, source):
+            if not values.get(key):
+                raise ConfigError(f"{key} is missing or empty in {source}")
+            return values[key]
+
+        issuer = need(conf, "SVC_OIDC_ISSUER", "svc-admin.conf").rstrip("/")
+        return cls(
+            dsn=need(conf, "SVC_ADMIN_DSN", "svc-admin.conf"),
+            db_user=need(env, "SVC_ADMIN_DB_USER", "svc-admin.env"),
+            db_password=need(env, "SVC_ADMIN_DB_PASSWORD", "svc-admin.env"),
+            oidc_issuer=issuer,
+            oidc_audience=need(conf, "SVC_OIDC_AUDIENCE", "svc-admin.conf"),
+            jwks_url=conf.get("SVC_OIDC_JWKS_URL") or f"{issuer}/protocol/openid-connect/certs",
+            prometheus_url=need(conf, "SVC_PROMETHEUS_URL", "svc-admin.conf").rstrip("/"),
+        )

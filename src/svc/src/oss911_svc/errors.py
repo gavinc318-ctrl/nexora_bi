@@ -48,3 +48,14 @@ AuditUnavailable = _error("AuditUnavailable", 500, "audit_unavailable")
 ALL = [RequestInvalid, Unauthenticated, RoleMissing, RoleAmbiguous, TableNotPermitted, FieldNotPermitted,
        DepartmentUnmapped, IdentityUnmapped, ReportNotPermitted, MetricNotPermitted, MetricUnknown, MetricVersionUnknown, MetricNotImplemented, DimensionInvalid,
        IncompatibleGrain, MetricVersionBoundary, ResultTooLarge, Timeout, AuditUnavailable]
+
+# ---- the administration API (oss911_svc.admin, LD-06) ----
+AdminOnly = _error("AdminOnly", 403, "admin_only")                     # the consoles are for the admin role only
+SourceUnknown = _error("SourceUnknown", 404, "source_unknown")
+ParamInvalid = _error("ParamInvalid", 400, "param_invalid")             # refused by the contract rules (DD-88 item 14)
+# The value shown to the person is no longer the value in the database: someone else changed it in between. Nothing
+# is written; the console reloads and the person decides again on what is really there
+ChangedMeanwhile = _error("ChangedMeanwhile", 409, "changed_meanwhile")
+
+ADMIN_ALL = [RequestInvalid, Unauthenticated, RoleMissing, RoleAmbiguous, AdminOnly, SourceUnknown, ParamInvalid,
+             ChangedMeanwhile, AuditUnavailable]

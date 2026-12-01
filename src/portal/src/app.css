@@ -103,3 +103,25 @@
   color: var(--oss911-draft, #ad6800);
   font-size: 12px;
 }
+
+/* The administration consoles (step 11) */
+.admin-title.ant-typography {
+  margin: 0;
+}
+.admin-half {
+  flex: 1 1 360px;
+}
+.admin-section-note {
+  margin-bottom: 8px;
+}
+.admin-definition {
+  max-height: 420px;
+  overflow: auto;
+  font-size: 12px;
+  direction: ltr;
+  text-align: left;
+  white-space: pre;
+}
+.admin-impact {
+  margin-bottom: 12px;
+}

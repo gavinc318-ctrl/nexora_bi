@@ -19,10 +19,10 @@ package,version,license,distributed,scope
 @rc-component/async-validator,6.0.0,MIT,yes,prod
 @rc-component/cascader,1.26.0,MIT,no,prod
 @rc-component/checkbox,2.0.0,MIT,yes,prod
-@rc-component/collapse,1.3.0,MIT,no,prod
+@rc-component/collapse,1.3.0,MIT,yes,prod
 @rc-component/color-picker,3.1.1,MIT,yes,prod
 @rc-component/context,2.0.2,MIT,yes,prod
-@rc-component/dialog,1.10.0,MIT,no,prod
+@rc-component/dialog,1.10.0,MIT,yes,prod
 @rc-component/drawer,1.4.3,MIT,no,prod
 @rc-component/dropdown,2.0.1,MIT,yes,prod
 @rc-component/form,1.8.6,MIT,yes,prod
@@ -35,7 +35,7 @@ package,version,license,distributed,scope
 @rc-component/mini-decimal,1.1.4,MIT,no,prod
 @rc-component/motion,1.4.0,MIT,yes,prod
 @rc-component/mutate-observer,2.0.2,MIT,no,prod
-@rc-component/notification,2.1.1,MIT,no,prod
+@rc-component/notification,2.1.1,MIT,yes,prod
 @rc-component/overflow,1.0.1,MIT,yes,prod
 @rc-component/pagination,1.7.0,MIT,yes,prod
 @rc-component/picker,1.17.0,MIT,yes,prod

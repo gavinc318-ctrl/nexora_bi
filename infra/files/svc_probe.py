@@ -5,6 +5,9 @@ spec: {"token_url", "client", "svc_base", "users": {name: password}, "probe": [n
 For each probed user: log in through the realm (password grant, development only), POST /v1/query for M-C09 by
 agent, and print "<user>|<status>|<agents>|<first agents>|<row scope>" or "<user>|<status>|<error code>"; then
 GET /v1/reports and GET /v1/reports/R-21 (DD-102), and print "<user>|reports|<ids>|R-21:<status>[:<error code>]".
+With "admin_base" (and "front_base", the HTTP front end) in the spec, the administration API (step 11): for each user
+of "admin_probe" GET /v1/admin/status, directly and through the front end, and print
+"<user>|admin|<where>|<status>|<sources>|alerts:<available>" or "<user>|admin|<where>|<status>|<error code>".
 """
 
 import json
@@ -49,3 +52,15 @@ for user in spec["probe"]:
     ids = ",".join(x["id"] for x in j.get("reports", [])) if status == 200 else f"{status}:{j.get('error')}"
     status, j = get("/v1/reports/R-21", tok)
     print(f"{user}|reports|{ids}|R-21:{status}" + ("" if status == 200 else f":{j.get('error')}"))
+
+
+for user in spec.get("admin_probe", []):
+    tok = token(user)
+    for where, base in (("direct", spec["admin_base"]), ("front", spec["front_base"])):
+        req = urllib.request.Request(base + "/v1/admin/status", headers={"Authorization": "Bearer " + tok})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                j = json.load(r)
+                print(f"{user}|admin|{where}|{r.status}|{len(j['sources'])}|alerts:{str(j['alerts']['available']).lower()}")
+        except urllib.error.HTTPError as e:
+            print(f"{user}|admin|{where}|{e.code}|{json.load(e).get('error')}")
