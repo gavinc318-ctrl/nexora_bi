@@ -9,6 +9,9 @@ import { Catalogue } from './pages/Catalogue'
 import { Home } from './pages/Home'
 import { MetricDictionary } from './pages/MetricDictionary'
 import { ReportView } from './pages/ReportView'
+import { Clarifications } from './pages/admin/Clarifications'
+import { Quarantine } from './pages/admin/Quarantine'
+import { QuarantineBatch } from './pages/admin/QuarantineBatch'
 import { SourceDetail } from './pages/admin/SourceDetail'
 import { Shell } from './pages/Shell'
 
@@ -17,12 +20,16 @@ export function App() {
   const { path } = useLocation()
   const report = /^\/reports\/([A-Za-z0-9-]{1,16})$/.exec(path)
   const source = /^\/admin\/sources\/([a-z][a-z0-9_]{0,62})$/.exec(path)
+  const batch = /^\/admin\/quarantine\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/([1-9][0-9]{0,9})$/.exec(path)
   let page
   if (path === '/') page = <Home />
   else if (path === '/reports') page = <Catalogue />
   else if (report) page = <ReportView key={report[1]} reportId={report[1]} />
   else if (path === '/metrics') page = <MetricDictionary />
   else if (source) page = <SourceDetail key={source[1]} sourceId={source[1]} />
+  else if (path === '/admin/quarantine') page = <Quarantine />
+  else if (batch) page = <QuarantineBatch key={path} runId={batch[1]} batchSeq={Number(batch[2])} />
+  else if (path === '/admin/clarifications') page = <Clarifications />
   else page = <Result status="404" title={t('notFound.title')} extra={<Link to="/">{t('nav.home')}</Link>} />
   return <Shell>{page}</Shell>
 }

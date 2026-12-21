@@ -158,7 +158,7 @@
        and exists (select 1 from core.dim_agent)
        and not exists (select 1 from meta.clarification_queue q
                         where q.source_id = 'icp_reference' and q.src_value = f.agent_no
-                          and q.src_column = 'agentNo of {{ what }} (DD-95)' and q.status in ('open', 'asked'))
+                          and q.src_column = 'agentNo of {{ what }} (DD-95)' and q.status <> 'closed')
      group by f.agent_no;
     {%- endfor %}
 {%- endmacro %}

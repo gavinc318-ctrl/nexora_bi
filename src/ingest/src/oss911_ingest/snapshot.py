@@ -261,12 +261,12 @@ class SnapshotIngest:
                                  f"{age.days} days ago (limit {self.stale_days})")
 
     def _clarify(self, column: str, value: str, n: int) -> None:
-        # One open item per value, as for CDR codes (runner.BatchWriter)
+        # One item per value until it is closed, as for CDR codes (runner.BatchWriter)
         self.conn.execute(
             """INSERT INTO meta.clarification_queue (source_id, src_column, src_value, impacted_rows)
                SELECT %s, %s, %s, %s WHERE NOT EXISTS (
                    SELECT 1 FROM meta.clarification_queue
-                    WHERE source_id = %s AND src_column = %s AND src_value = %s AND status IN ('open', 'asked'))""",
+                    WHERE source_id = %s AND src_column = %s AND src_value = %s AND status <> 'closed')""",
             (self.r.source_id, column, value, n, self.r.source_id, column, value))
 
 

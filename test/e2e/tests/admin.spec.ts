@@ -108,3 +108,51 @@ test('the console pages hold the content security policy', async ({ page }) => {
   const unknown = (await violations()).filter((v) => !(v.directive === 'style-src-elem' && v.blocked === 'inline'))
   expect(unknown).toEqual([])
 })
+
+// ---- step 11 block two: M-03 (LD-06 3.3). Read only here: release and discard are final, so this machine's
+// batches are never decided by a test; the decisions themselves are tested against a throwaway database
+// (src/svc/tests/test_admin_quality_db.py). Block four adds a batch made for the purpose.
+test('the quarantine and the clarification queue are reached from the run status', async ({ page }) => {
+  await signIn(page, 'adm1')
+  await page.locator('.admin-status').getByRole('link', { name: 'Quarantine' }).click()
+  await expect(page.getByRole('heading', { name: 'Quarantine' })).toBeVisible()
+  await expect(page.locator('.quarantine-table')).toBeVisible()
+  await page.getByText('Decided', { exact: true }).click()
+  await expect(page).toHaveURL(/state=handled/)
+  await expect(page.locator('.quarantine-table')).toBeVisible()
+  await page.getByRole('link', { name: 'Clarification queue' }).click()
+  await expect(page.getByRole('heading', { name: 'Clarification queue' })).toBeVisible()
+  await expect(page.locator('.clarification-table')).toBeVisible()
+})
+
+test('a quarantined batch shows what releasing it would touch before anything can be decided', async ({ page }) => {
+  // A waiting batch if there is one (its release dialog is opened and cancelled), else a decided one
+  await signIn(page, 'adm1', '/admin/quarantine')
+  const links = page.locator('.quarantine-table a[href^="/admin/quarantine/"]')
+  await expect(page.locator('.quarantine-table')).toBeVisible()
+  if (!(await links.count())) {
+    await goInApp(page, '/admin/quarantine?state=handled')
+    await expect(page.locator('.quarantine-table')).toBeVisible()
+  }
+  if (!(await links.count())) test.skip(true, 'no batch has ever been quarantined here')
+  await links.first().click()
+  await expect(page.locator('.batch-impact')).toContainText(/rows? goes? downstream/)
+  await expect(page.locator('.batch-impact')).toContainText(/feeds \d+ metric|not known yet|snapshot/)
+  if (await page.locator('.batch-actions').count()) {
+    await page.locator('.batch-actions').getByRole('button', { name: 'Release' }).click()
+    const dialog = page.locator('.ant-modal')
+    await expect(dialog.locator('.admin-impact')).toContainText('The decision is final')
+    await dialog.locator('.admin-reason').fill('end-to-end test: never confirmed')
+    await expect(dialog.getByRole('button', { name: 'Confirm' })).toBeDisabled()   // no basis yet
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
+  }
+})
+
+test('other roles are refused the quarantine rows', async ({ page }) => {
+  await signIn(page, 'sup1', '/admin/quarantine')
+  await expect(page.getByText('Only administrators may use the consoles')).toBeVisible()
+  const auth = await bearerOf(page, () => page.reload())
+  const r = await page.request.get('/v1/admin/clarifications', { headers: { Authorization: auth } })
+  expect(r.status()).toBe(403)
+})

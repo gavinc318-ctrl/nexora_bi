@@ -10,6 +10,14 @@ can change a source's run parameters, the quarantine decisions or the reference 
     GET  /v1/admin/sources/{source_id}                    M-01 one source: parameters, run and change history
     POST /v1/admin/sources/{source_id}/enabled            M-01 start / stop               (reason required)
     POST /v1/admin/sources/{source_id}/params/{name}      M-01 set or remove a hot-tuned value (reason required)
+    GET  /v1/admin/quarantine                             M-03 batches in quarantine: pending, or handled
+    GET  /v1/admin/quarantine/{run_id}/{batch_seq}        M-03 one batch, and what releasing it would touch
+    GET  /v1/admin/quarantine/{run_id}/{batch_seq}/rows   M-03 its rows, masked by the field visibility matrix
+    POST /v1/admin/quarantine/{run_id}/{batch_seq}/release  M-03 release (basis and reason required; final)
+    POST /v1/admin/quarantine/{run_id}/{batch_seq}/discard  M-03 discard (reason required; final)
+    GET  /v1/admin/clarifications                         M-03 the clarification queue, by impact
+    GET  /v1/admin/clarifications/{item_id}               M-03 one item and its history
+    POST /v1/admin/clarifications/{item_id}/status        M-03 move an item on (reason required)
 
 Every request: verify the token -> exactly one business role, and it must be admin (admin_only otherwise) -> one
 transaction on the primary: the work, the change log row of a write, and the request's audit.access_log row
@@ -33,13 +41,13 @@ from typing import Any, Callable, Literal
 from zoneinfo import ZoneInfo
 
 import psycopg
-from fastapi import FastAPI, Header, Path, Request
+from fastapi import FastAPI, Header, Path, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import __version__, admin_sources, audit
+from . import __version__, admin_quality, admin_sources, audit
 from .auth import Identity, Principal, TokenVerifier
 from .config import REPORT_TIMEZONE, AdminSettings
 from .errors import ADMIN_ALL, AdminOnly, ApiError, AuditUnavailable, RequestInvalid
@@ -48,6 +56,10 @@ log = logging.getLogger("oss911_svc.admin")
 
 ADMIN_ROLE = "admin"
 SOURCE_ID = Path(pattern=r"^[a-z][a-z0-9_]{0,62}$", description="meta.source_contract.source_id")
+RUN_ID = Path(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", description="meta.ingest_batch.run_id")
+BATCH_SEQ = Path(ge=1, le=2_000_000_000, description="meta.ingest_batch.batch_seq")
+ITEM_ID = Path(ge=1, le=9_000_000_000_000_000_000, description="meta.clarification_queue.item_id")
+SOURCE_FILTER = Query(None, pattern=r"^[a-z][a-z0-9_]{0,62}$", description="Only this source")
 
 
 # ---------------------------------------------------------------- request and response models (the OpenAPI)
@@ -199,6 +211,149 @@ class ParamResponse(BaseModel):
     value: str | None
 
 
+class ReleaseBody(Reasoned):
+    basis: Literal["resolved", "accepted"] = Field(
+        description="resolved: the cause was removed; accepted: known and accepted as it is (LD-06 3.3)")
+
+
+class DiscardBody(Reasoned):
+    pass
+
+
+class ClarificationBody(Reasoned):
+    status: Literal["asked", "answered", "closed"]
+    expected: Literal["open", "asked", "answered"] = Field(description="The status the console showed; refused (409) "
+                                                                       "if the database holds another")
+
+
+class Handling(BaseModel):
+    by: str
+    at: dt.datetime
+    reason: str
+    basis: str | None = Field(description="Release only: resolved or accepted")
+    client_kind: str | None
+
+
+class Batch(BaseModel):
+    run_id: str
+    batch_seq: int
+    source_id: str
+    mode: str
+    window_from: str | None
+    window_to: str | None
+    rows_received: int = Field(description="Rows the source sent in this batch")
+    rows_written: int = Field(description="Rows this batch put into raw (the others were there already)")
+    failure_reason: str
+    quarantined_at: dt.datetime
+    state: Literal["pending", "released", "discarded"]
+    handled: Handling | None
+    contract_version: int
+
+
+class QuarantineResponse(BaseModel):
+    state: Literal["pending", "handled"]
+    batches: list[Batch]
+
+
+class MetricRef(BaseModel):
+    metric_code: str
+    name_en: str
+    name_ar: str
+    mart_table: str | None
+    published: bool
+
+
+class MartDay(BaseModel):
+    mart_table: str
+    state: Literal["open", "correctable", "frozen"] = Field(
+        description="open: written again by the next run; correctable: closed, re-closed as a new version if its "
+                    "numbers change; frozen: closed beyond the correction window, not corrected automatically")
+    close_version: int | None
+
+
+class ImpactDay(BaseModel):
+    day: dt.date
+    marts: list[MartDay]
+
+
+class Impact(BaseModel):
+    days: list[ImpactDay] | None = Field(description="null: the batch's window is not a time span (a snapshot)")
+    rows: int
+    lineage_known: bool = Field(description="false: dbt has not recorded this source's lineage yet -- the metrics "
+                                            "are unknown, not none")
+    raw_table: str | None
+    core_tables: list[str]
+    metrics: list[MetricRef]
+    mart_tables: list[str]
+    correction_days: int
+
+
+class BatchDetail(Batch):
+    impact: Impact
+
+
+class BatchRow(BaseModel):
+    row_no: int
+    ingested_at: dt.datetime
+    fields: dict[str, Any] = Field(description="The fields the field visibility matrix shows the admin role")
+    hidden: list[str] = Field(description="Names of the fields not shown")
+
+
+class BatchRows(BaseModel):
+    run_id: str
+    batch_seq: int
+    total: int
+    offset: int
+    limit: int
+    visible_fields: list[str]
+    hidden_fields: list[str]
+    rows: list[BatchRow]
+
+
+class DecisionResponse(BaseModel):
+    run_id: str
+    batch_seq: int
+    state: Literal["released", "discarded"]
+
+
+class Item(BaseModel):
+    item_id: int
+    source_id: str
+    src_column: str
+    src_value: str | None
+    impacted_rows: int = Field(description="Rows affected when the item was first raised")
+    status: Literal["open", "asked", "answered", "closed"]
+    raised_at: dt.datetime
+    closed_at: dt.datetime | None
+    last_changed_at: dt.datetime | None
+    next: list[str] = Field(description="The statuses it may move to")
+    lineage_known: bool
+    metrics: list[str] = Field(description="Metrics fed by the item's source (the source's, not this value's)")
+
+
+class ItemsResponse(BaseModel):
+    closed: bool
+    items: list[Item]
+
+
+class ItemChange(BaseModel):
+    changed_at: dt.datetime
+    old_status: str
+    new_status: str
+    changed_by: str
+    reason: str
+    client_kind: str | None
+
+
+class ItemDetail(Item):
+    history: list[ItemChange]
+
+
+class ItemStatusResponse(BaseModel):
+    item_id: int
+    status: str
+
+
 class ErrorBody(BaseModel):
     error: Literal[tuple(sorted({e.code for e in ADMIN_ALL} | {"internal_error"}))]   # type: ignore[valid-type]
     message: str
@@ -210,15 +365,17 @@ ERROR_RESPONSES = {s: {"model": ErrorBody} for s in sorted({e.status for e in AD
 
 # ---------------------------------------------------------------- the application
 def _access_row(conn, identity: Identity, role: str, object_ref: str, started: float, digest: str | None,
-                row_count: int | None) -> None:
+                row_count: int | None, fields: list[str] | None = None) -> None:
+    """fields: the raw field names a quarantine page returned (DD-35 item three: names, never values)."""
     now = dt.datetime.now(ZoneInfo(REPORT_TIMEZONE))
     conn.execute(
         """insert into audit.access_log (date_key, user_principal, user_display, role_code, action, object_ref,
-                                         row_count, duration_ms, client_kind, request_digest, client_address)
-           values (%s, %s, %s, %s, 'admin', %s, %s, %s, %s, %s, %s)""",
+                                         row_count, duration_ms, client_kind, request_digest, client_address,
+                                         sensitive_fields)
+           values (%s, %s, %s, %s, 'admin', %s, %s, %s, %s, %s, %s, %s)""",
         (now.year * 10000 + now.month * 100 + now.day, identity.subject, identity.display, role, object_ref,
          row_count, int((time.monotonic() - started) * 1000), audit.CLIENT_KINDS.get(identity.client or "", "api"),
-         digest, audit.CLIENT_ADDRESS.get()))
+         digest, audit.CLIENT_ADDRESS.get(), fields))
 
 
 def _digest(body: BaseModel | None) -> str | None:
@@ -264,7 +421,8 @@ def create_app(settings: AdminSettings | None = None, verifier: TokenVerifier | 
         return JSONResponse(status_code=error.status, content=error.body())
 
     def handle(authorization: str | None, object_ref: str, work: Callable, body: BaseModel | None = None,
-               count: Callable[[dict], int | None] = lambda r: None):
+               count: Callable[[dict], int | None] = lambda r: None,
+               fields: Callable[[dict], list[str] | None] = lambda r: None):
         started = time.monotonic()
         digest = _digest(body)
         try:
@@ -286,7 +444,8 @@ def create_app(settings: AdminSettings | None = None, verifier: TokenVerifier | 
             with connect() as conn:
                 result = work(conn, actor)
                 try:
-                    _access_row(conn, identity, principal.role, object_ref, started, digest, count(result))
+                    _access_row(conn, identity, principal.role, object_ref, started, digest, count(result),
+                                fields(result))
                 except Exception:   # noqa: BLE001 -- the change goes with its trace or not at all
                     log.exception("audit write failed")
                     conn.rollback()
@@ -350,6 +509,69 @@ def create_app(settings: AdminSettings | None = None, verifier: TokenVerifier | 
         return handle(authorization, f"/v1/admin/sources/{source_id}/params/{name}",
                       lambda conn, actor: admin_sources.set_param(conn, actor, source_id, name, body.value,
                                                                   body.expected, body.reason), body)
+
+    # ------------------------------------------------------------ M-03 data quality
+    @app.get("/v1/admin/quarantine", response_model=QuarantineResponse, responses=ERROR_RESPONSES, tags=["M-03"])
+    def quarantine_list(state: Literal["pending", "handled"] = Query("pending"), source_id: str | None = SOURCE_FILTER,
+                        authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/quarantine?state={state}" + (f"&source_id={source_id}" if source_id else ""),
+                      lambda conn, actor: {"state": state,
+                                           "batches": admin_quality.quarantine(conn, state, source_id)},
+                      count=lambda r: len(r["batches"]))
+
+    @app.get("/v1/admin/quarantine/{run_id}/{batch_seq}", response_model=BatchDetail, responses=ERROR_RESPONSES,
+             tags=["M-03"])
+    def quarantine_batch(run_id: str = RUN_ID, batch_seq: int = BATCH_SEQ, authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/quarantine/{run_id}/{batch_seq}",
+                      lambda conn, actor: admin_quality.quarantine_batch(conn, run_id, batch_seq))
+
+    @app.get("/v1/admin/quarantine/{run_id}/{batch_seq}/rows", response_model=BatchRows, responses=ERROR_RESPONSES,
+             tags=["M-03"])
+    def quarantine_rows(run_id: str = RUN_ID, batch_seq: int = BATCH_SEQ,
+                        offset: int = Query(0, ge=0, le=2_000_000_000),
+                        limit: int = Query(100, ge=1, le=admin_quality.ROWS_MAX),
+                        authorization: str | None = Header(None)):
+        # Viewing the rows is the access LD-06 2.5 names: its audit row says which fields were shown, and how many rows
+        return handle(authorization, f"/v1/admin/quarantine/{run_id}/{batch_seq}/rows?offset={offset}&limit={limit}",
+                      lambda conn, actor: admin_quality.quarantine_rows(conn, run_id, batch_seq, offset, limit),
+                      count=lambda r: len(r["rows"]), fields=lambda r: r["visible_fields"])
+
+    @app.post("/v1/admin/quarantine/{run_id}/{batch_seq}/release", response_model=DecisionResponse,
+              responses=ERROR_RESPONSES, tags=["M-03"])
+    def quarantine_release(body: ReleaseBody, run_id: str = RUN_ID, batch_seq: int = BATCH_SEQ,
+                           authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/quarantine/{run_id}/{batch_seq}/release",
+                      lambda conn, actor: admin_quality.release(conn, actor, run_id, batch_seq, body.basis,
+                                                                body.reason), body)
+
+    @app.post("/v1/admin/quarantine/{run_id}/{batch_seq}/discard", response_model=DecisionResponse,
+              responses=ERROR_RESPONSES, tags=["M-03"])
+    def quarantine_discard(body: DiscardBody, run_id: str = RUN_ID, batch_seq: int = BATCH_SEQ,
+                           authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/quarantine/{run_id}/{batch_seq}/discard",
+                      lambda conn, actor: admin_quality.discard(conn, actor, run_id, batch_seq, body.reason), body)
+
+    @app.get("/v1/admin/clarifications", response_model=ItemsResponse, responses=ERROR_RESPONSES, tags=["M-03"])
+    def clarification_list(closed: bool = Query(False), source_id: str | None = SOURCE_FILTER,
+                           authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/clarifications?closed={str(closed).lower()}"
+                      + (f"&source_id={source_id}" if source_id else ""),
+                      lambda conn, actor: {"closed": closed,
+                                           "items": admin_quality.clarifications(conn, closed, source_id)},
+                      count=lambda r: len(r["items"]))
+
+    @app.get("/v1/admin/clarifications/{item_id}", response_model=ItemDetail, responses=ERROR_RESPONSES,
+             tags=["M-03"])
+    def clarification_detail(item_id: int = ITEM_ID, authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/clarifications/{item_id}",
+                      lambda conn, actor: admin_quality.clarification(conn, item_id))
+
+    @app.post("/v1/admin/clarifications/{item_id}/status", response_model=ItemStatusResponse,
+              responses=ERROR_RESPONSES, tags=["M-03"])
+    def clarification_status(body: ClarificationBody, item_id: int = ITEM_ID, authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/clarifications/{item_id}/status",
+                      lambda conn, actor: admin_quality.set_clarification(conn, actor, item_id, body.status,
+                                                                          body.expected, body.reason), body)
 
     return app
 

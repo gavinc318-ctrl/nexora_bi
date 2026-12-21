@@ -41,7 +41,7 @@
            > interval '24 hours'
 {%- endmacro %}
 
-{#- Post-hook: one open clarification item per suspicious key (the same rule as ingestion's: an item is raised once,
+{#- Post-hook: one clarification item per suspicious key until it is closed (the same rule as ingestion's: an item is raised once,
     its count is the one first seen). -#}
 {% macro raise_leg_guard_items() -%}
     insert into meta.clarification_queue (source_id, src_column, src_value, impacted_rows)
@@ -50,7 +50,7 @@
      where not exists (select 1 from meta.clarification_queue q
                         where q.source_id = 'icp_cdr_voice' and q.src_value = g.src_natural_key
                           and q.src_column = 'CALLID|CALLIDNUM (WAITBEGIN more than 24h apart)'
-                          and q.status in ('open', 'asked'))
+                          and q.status <> 'closed')
 {%- endmacro %}
 
 {#- Post-hook: register the staging batches this run has taken into core, and the staged batches that wrote no row

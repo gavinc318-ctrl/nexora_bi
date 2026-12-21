@@ -24,9 +24,11 @@ clean-targets: []
 on-run-start:
   - "{{ create_safe_casts() }}"            # target and logs live outside the read-only project directory (--target-path, --log-path)
 
-# Every model and test result into meta.check_result (DD-100, change 0017; macros/check_results.sql)
+# Every model and test result into meta.check_result (DD-100, change 0017; macros/check_results.sql), and the
+# lineage from raw to core into meta.raw_lineage (change 0022; macros/lineage.sql)
 on-run-end:
   - "{{ record_check_results(results) }}"
+  - "{{ record_raw_lineage() }}"             # raw table -> core tables, for M-03's release impact (change 0022; macros/lineage.sql)
 
 vars:
   site_code: MKK             # DD-91 item 2; dim_site's row is written by structural change 0006

@@ -33,7 +33,7 @@
 {%- endmacro %}
 
 {#- Post-hook: the legs of one CALLID disagree on CALLTYPE or direction (DD-96 item four) -- the call takes its first
-    leg's; one clarification item per CALLID, not raised again while open. Checked over every call this run looked
+    leg's; one clarification item per CALLID, not raised again until it is closed (change 0022). Checked over every call this run looked
     at, written or not: a later leg that disagrees leaves the call's own columns unchanged. -#}
 {% macro raise_call_type_items() -%}
     insert into meta.clarification_queue (source_id, src_column, src_value, impacted_rows)
@@ -44,7 +44,7 @@
        and not exists (select 1 from meta.clarification_queue q
                         where q.source_id = 'icp_cdr_voice' and q.src_value = f.src_natural_key
                           and q.src_column = 'CALLTYPE / direction (legs of one CALLID disagree)'
-                          and q.status in ('open', 'asked'))
+                          and q.status <> 'closed')
      group by f.src_natural_key
     having count(distinct l.call_type_code) > 1 or count(distinct l.direction) > 1
         or (count(l.call_type_code) > 0 and count(l.call_type_code) < count(*))

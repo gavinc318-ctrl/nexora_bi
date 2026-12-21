@@ -281,13 +281,101 @@
       "changed_meanwhile": "Someone changed this meanwhile",
       "request_invalid": "The request is not valid",
       "audit_unavailable": "The change could not be recorded, so it was not made",
-      "internal_error": "The service had an internal error"
+      "internal_error": "The service had an internal error",
+      "batch_unknown": "No such batch in quarantine",
+      "item_unknown": "No such clarification item"
     },
     "unit": {
       "d": "d",
       "h": "h",
       "min": "min",
       "s": "s"
+    },
+    "quality": {
+      "quarantine": "Quarantine",
+      "clarifications": "Clarification queue",
+      "failed": "The list could not be loaded",
+      "batchFailed": "The batch could not be loaded",
+      "quarantineNote": "Batches that failed the contract's checks. Their rows are in raw but nothing downstream reads them until they are released. A batch waiting here holds the closing of its days.",
+      "pending": "Waiting",
+      "handled": "Decided",
+      "noneWaiting": "No batch is waiting",
+      "noneHandled": "No batch has been decided",
+      "batch": "Batch",
+      "quarantinedAt": "Quarantined at",
+      "reason": "Why it was quarantined",
+      "decision": "Decision",
+      "mode": "Run mode",
+      "what": "What failed",
+      "rowsOf": "{{written}} written to raw (of {{received}} received)",
+      "state": {
+        "pending": "waiting",
+        "released": "released",
+        "discarded": "discarded"
+      },
+      "basis": {
+        "resolved": "Cause resolved",
+        "accepted": "Known and accepted"
+      },
+      "release": "Release",
+      "discard": "Discard",
+      "impactTitle": "What releasing it would touch",
+      "impactRows": "{{count}} rows go downstream with the next run.",
+      "impactRows_one": "{{count}} row goes downstream with the next run.",
+      "impactSnapshot": "A snapshot of reference data: it applies from its version on, not to particular days.",
+      "impactOpen": "Not closed yet, written again with it: {{days}}.",
+      "impactCorrectable": "Already closed, re-closed as a new version tonight if the numbers change (the last {{n}} closed days are corrected): {{days}}.",
+      "impactFrozen": "Closed beyond the correction window: the published numbers of these days will NOT change: {{days}}.",
+      "impactUnknown": "Which metrics it feeds is not known yet: dbt has not recorded this source's lineage since the last deployment. Unknown, not none.",
+      "impactMetrics": "It feeds {{count}} metrics, through {{tables}}.",
+      "impactMetrics_one": "It feeds {{count}} metric, through {{tables}}.",
+      "impactFinal": "The decision is final: a released or discarded batch cannot be put back.",
+      "day": {
+        "open": "open",
+        "correctable": "corrected tonight",
+        "frozen": "will not change"
+      },
+      "basisLabel": "Basis (required)",
+      "releaseHint": "What was resolved, or what is known and why it is accepted",
+      "discardHint": "Why these rows must never be used",
+      "discard1": "Nothing downstream will ever read these rows. The batch's record and its rows in raw are kept; raw is removed only by the retention policy.",
+      "discard2": "A re-sweep day whose batch is discarded counts as final: its closing no longer waits for it.",
+      "discard3": "The decision is final: a discarded batch cannot be released later.",
+      "rows": "Rows",
+      "rowsNote": "Raw rows as the source sent them. Only the fields the field visibility matrix shows administrators are shown; the others are named, never shown. Viewing them is recorded in the audit, with the names of the fields shown.",
+      "showRows": "Show the rows",
+      "hidden": "{{count}} fields not shown (field visibility)",
+      "hidden_one": "{{count}} field not shown (field visibility)",
+      "queueNote": "Values the mappings do not know. Sorted by the rows they affected when first seen, then by how many metrics their source feeds. The fix of an answer travels by release: the item stays answered until it is there.",
+      "notClosed": "Not closed",
+      "noItems": "The queue is empty",
+      "impacted": "Rows affected",
+      "metrics": "Metrics",
+      "column": "Column",
+      "value": "Value",
+      "status": "Status",
+      "raisedAt": "Raised at",
+      "handle": "Handle",
+      "history": "History",
+      "noHistory": "Not handled yet",
+      "itemRows": "{{count}} rows affected when first seen",
+      "itemRows_one": "{{count}} row affected when first seen",
+      "item": {
+        "open": "open",
+        "asked": "asked",
+        "answered": "answered",
+        "closed": "closed"
+      },
+      "to": {
+        "asked": "Asked: put to the vendor or the data's owner",
+        "answered": "Answered: the answer is in",
+        "closed": "Closed: done"
+      },
+      "hint": {
+        "asked": "To whom, how (e.g. the question number)",
+        "answered": "The answer, and what will change by release",
+        "closed": "Why it is done (e.g. the release that carried the fix)"
+      }
     }
   }
 }

@@ -58,7 +58,11 @@ export function RunStatus() {
   return (
     <Flex vertical gap="large" className="admin-status">
       <Flex align="center" justify="space-between" wrap gap="small">
-        <Typography.Title level={3} className="admin-title">{t('admin.status.title')}</Typography.Title>
+        <Flex align="center" gap="middle" wrap>
+          <Typography.Title level={3} className="admin-title">{t('admin.status.title')}</Typography.Title>
+          <Link to="/admin/quarantine">{t('admin.quality.quarantine')}</Link>
+          <Link to="/admin/clarifications">{t('admin.quality.clarifications')}</Link>
+        </Flex>
         <Flex align="center" gap="small">
           <Typography.Text type="secondary">{<>{t('admin.status.asOf')}{' '}<Bidi ltr>{formatMoment(status.generated_at)}</Bidi></>}</Typography.Text>
           <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>{t('report.reload')}</Button>
@@ -113,8 +117,9 @@ export function RunStatus() {
                 </Flex>)
             } },
             { title: t('admin.source.quarantine'), key: 'q', align: 'end', render: (_, s) => s.quarantine_pending
-              ? <Typography.Text type="warning" strong>{s.quarantine_pending}</Typography.Text> : 0 },
-            { title: t('admin.source.clarification'), key: 'c', align: 'end', dataIndex: 'clarification_open' },
+              ? <Link to="/admin/quarantine"><Typography.Text type="warning" strong>{s.quarantine_pending}</Typography.Text></Link> : 0 },
+            { title: t('admin.source.clarification'), key: 'c', align: 'end', render: (_, s) => s.clarification_open
+              ? <Link to="/admin/clarifications">{s.clarification_open}</Link> : 0 },
             { title: t('admin.source.unmapped'), key: 'u', align: 'end', dataIndex: 'unmapped_columns' },
             { title: t('admin.source.alerts'), key: 'a', render: (_, s) => !status.alerts.available
               ? <Typography.Text type="secondary">{t('admin.status.unknown')}</Typography.Text>

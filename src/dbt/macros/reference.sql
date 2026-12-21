@@ -333,7 +333,7 @@
        and not exists (select 1 from meta.clarification_queue q
                         where q.source_id = 'icp_reference' and q.src_value = f.device_no
                           and q.src_column = '{{ label }} of call legs, not in the configuration at their start (DD-95)'
-                          and q.status in ('open', 'asked'))
+                          and q.status <> 'closed')
      group by f.device_no
 {%- endmacro %}
 

@@ -246,3 +246,18 @@ def test_client_address_trusts_only_the_local_front_end():
     assert client_address("127.0.0.1", None) == "127.0.0.1"
     assert client_address("127.0.0.1", "unknown") == "127.0.0.1"
     assert client_address("testclient", None) is None
+
+
+# ---------------------------------------------------------------- M-03: which report days a batch's window covers
+def test_batch_days():
+    from oss911_svc.admin_quality import batch_days
+    d = dt.date
+    # UTC window 20:00 -> 20:00 two days later = 23:00 -> 23:00 Riyadh: three report days
+    assert batch_days("incremental", "2026-12-10 20:00:00", "2026-12-12 20:00:00", "UTC") == \
+        [d(2026, 12, 10), d(2026, 12, 11), d(2026, 12, 12)]
+    # 21:00 UTC is midnight in Riyadh: a window ending exactly there does not reach the next day
+    assert batch_days("resweep", "2026-12-10 21:00:00", "2026-12-11 21:00:00", "UTC") == [d(2026, 12, 11)]
+    assert batch_days("incremental", "2026-12-10 23:45:00", "2026-12-10 23:45:00", "UTC") == [d(2026, 12, 11)]
+    assert batch_days("observation", "2026-12-10", "2026-12-10 18:00:00", "UTC") == [d(2026, 12, 10)]
+    assert batch_days("snapshot", "", "13", None) is None
+    assert batch_days("incremental", "garbage", "2026-12-10 00:00:00", "UTC") is None

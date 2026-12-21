@@ -117,3 +117,107 @@ export function humanSeconds(seconds: number, units: { d: string; h: string; min
   if (first < 0) return `0 ${units.s}`
   return parts.slice(first, first + 2).filter(([n]) => n > 0).map(([n, u]) => `${n} ${u}`).join(' ')
 }
+
+// ---------------------------------------------------------------- M-03 data quality (LD-06 3.3)
+export interface Handling {
+  by: string
+  at: string
+  reason: string
+  basis: 'resolved' | 'accepted' | null
+  client_kind: string | null
+}
+
+export interface Batch {
+  run_id: string
+  batch_seq: number
+  source_id: string
+  mode: string
+  window_from: string | null
+  window_to: string | null
+  rows_received: number
+  rows_written: number
+  failure_reason: string
+  quarantined_at: string
+  state: 'pending' | 'released' | 'discarded'
+  handled: Handling | null
+  contract_version: number
+}
+
+export type DayState = 'open' | 'correctable' | 'frozen'
+
+export interface ImpactDay {
+  day: string
+  marts: { mart_table: string; state: DayState; close_version: number | null }[]
+}
+
+export interface MetricRef {
+  metric_code: string
+  name_en: string
+  name_ar: string
+  mart_table: string | null
+  published: boolean
+}
+
+export interface BatchDetail extends Batch {
+  impact: {
+    days: ImpactDay[] | null
+    rows: number
+    lineage_known: boolean
+    raw_table: string | null
+    core_tables: string[]
+    metrics: MetricRef[]
+    mart_tables: string[]
+    correction_days: number
+  }
+}
+
+export interface BatchRows {
+  run_id: string
+  batch_seq: number
+  total: number
+  offset: number
+  limit: number
+  visible_fields: string[]
+  hidden_fields: string[]
+  rows: { row_no: number; ingested_at: string; fields: Record<string, unknown>; hidden: string[] }[]
+}
+
+export type ItemStatus = 'open' | 'asked' | 'answered' | 'closed'
+
+export interface Item {
+  item_id: number
+  source_id: string
+  src_column: string
+  src_value: string | null
+  impacted_rows: number
+  status: ItemStatus
+  raised_at: string
+  closed_at: string | null
+  last_changed_at: string | null
+  next: ItemStatus[]
+  lineage_known: boolean
+  metrics: string[]
+}
+
+export interface ItemDetail extends Item {
+  history: { changed_at: string; old_status: string; new_status: string; changed_by: string; reason: string; client_kind: string | null }[]
+}
+
+/** A day's state for the release dialog: the worst over its mart tables -- frozen (a closed day beyond the nightly
+ *  correction: its published numbers will not change) before correctable (re-closed as a new version) before open. */
+export function dayState(day: ImpactDay): DayState | null {
+  const states = day.marts.map((m) => m.state)
+  if (states.includes('frozen')) return 'frozen'
+  if (states.includes('correctable')) return 'correctable'
+  return states.length ? 'open' : null
+}
+
+/** The days of a batch grouped by their state, in date order, for the sentences of the release dialog. */
+export function daysByState(days: ImpactDay[]): Record<DayState, string[]> {
+  const out: Record<DayState, string[]> = { open: [], correctable: [], frozen: [] }
+  for (const d of days) {
+    const s = dayState(d)
+    if (s) out[s].push(d.day)
+  }
+  return out
+}

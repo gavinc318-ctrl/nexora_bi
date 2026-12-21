@@ -1,7 +1,7 @@
 // Unit tests of the portal's pure logic (node --test; no browser, no dependencies).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ageSeconds, checkParamInput, humanSeconds } from './admin.ts'
+import { ageSeconds, checkParamInput, daysByState, dayState, humanSeconds } from './admin.ts'
 import { chartOption } from './chart.ts'
 import { labelsFromMembers, memberLabel } from './dimensions.ts'
 import { displayFormat, formatDuration, formatMoment, formatValue, saudiDate } from './format.ts'
@@ -196,4 +196,16 @@ test('admin: spans of time say their units; one alert per source with its count'
   assert.equal(humanSeconds(3024000 + 4 * 3600 + 60, u), '35 d 4 h')
   assert.equal(humanSeconds(0, u), '0 s')
   assert.equal(humanSeconds(4200, u), '1 h 10 min')
+})
+
+test('a release dialog names the worst state of each day: frozen before correctable before open', () => {
+  const m = (state: 'open' | 'correctable' | 'frozen') => ({ mart_table: `mart.${state}`, state, close_version: null })
+  assert.equal(dayState({ day: '2026-12-01', marts: [m('open'), m('frozen'), m('correctable')] }), 'frozen')
+  assert.equal(dayState({ day: '2026-12-01', marts: [m('open'), m('correctable')] }), 'correctable')
+  assert.equal(dayState({ day: '2026-12-01', marts: [m('open')] }), 'open')
+  assert.equal(dayState({ day: '2026-12-01', marts: [] }), null)
+  assert.deepEqual(daysByState([
+    { day: '2026-12-01', marts: [m('frozen')] }, { day: '2026-12-02', marts: [m('correctable')] },
+    { day: '2026-12-03', marts: [m('correctable')] }, { day: '2026-12-04', marts: [m('open')] },
+  ]), { frozen: ['2026-12-01'], correctable: ['2026-12-02', '2026-12-03'], open: ['2026-12-04'] })
 })

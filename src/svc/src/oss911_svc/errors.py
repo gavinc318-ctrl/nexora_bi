@@ -57,5 +57,8 @@ ParamInvalid = _error("ParamInvalid", 400, "param_invalid")             # refuse
 # is written; the console reloads and the person decides again on what is really there
 ChangedMeanwhile = _error("ChangedMeanwhile", 409, "changed_meanwhile")
 
+BatchUnknown = _error("BatchUnknown", 404, "batch_unknown")             # not a batch registered in quarantine (M-03)
+ItemUnknown = _error("ItemUnknown", 404, "item_unknown")                # no such clarification item (M-03)
+
 ADMIN_ALL = [RequestInvalid, Unauthenticated, RoleMissing, RoleAmbiguous, AdminOnly, SourceUnknown, ParamInvalid,
-             ChangedMeanwhile, AuditUnavailable]
+             ChangedMeanwhile, BatchUnknown, ItemUnknown, AuditUnavailable]

@@ -14,7 +14,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "oss911-svc"
-version = "0.6.0"
+version = "0.7.0"
 description = "OSS911 BI service layer: the query API over the mart tables, and the administration API"
 requires-python = ">=3.12"
 dependencies = [

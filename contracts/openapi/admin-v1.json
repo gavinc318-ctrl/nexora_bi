@@ -111,6 +111,304 @@
         "title": "Alerts",
         "type": "object"
       },
+      "Batch": {
+        "properties": {
+          "batch_seq": {
+            "title": "Batch Seq",
+            "type": "integer"
+          },
+          "contract_version": {
+            "title": "Contract Version",
+            "type": "integer"
+          },
+          "failure_reason": {
+            "title": "Failure Reason",
+            "type": "string"
+          },
+          "handled": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Handling"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "quarantined_at": {
+            "format": "date-time",
+            "title": "Quarantined At",
+            "type": "string"
+          },
+          "rows_received": {
+            "description": "Rows the source sent in this batch",
+            "title": "Rows Received",
+            "type": "integer"
+          },
+          "rows_written": {
+            "description": "Rows this batch put into raw (the others were there already)",
+            "title": "Rows Written",
+            "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "released",
+              "discarded"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "window_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window From"
+          },
+          "window_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window To"
+          }
+        },
+        "required": [
+          "run_id",
+          "batch_seq",
+          "source_id",
+          "mode",
+          "window_from",
+          "window_to",
+          "rows_received",
+          "rows_written",
+          "failure_reason",
+          "quarantined_at",
+          "state",
+          "handled",
+          "contract_version"
+        ],
+        "title": "Batch",
+        "type": "object"
+      },
+      "BatchDetail": {
+        "properties": {
+          "batch_seq": {
+            "title": "Batch Seq",
+            "type": "integer"
+          },
+          "contract_version": {
+            "title": "Contract Version",
+            "type": "integer"
+          },
+          "failure_reason": {
+            "title": "Failure Reason",
+            "type": "string"
+          },
+          "handled": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Handling"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "impact": {
+            "$ref": "#/components/schemas/Impact"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "quarantined_at": {
+            "format": "date-time",
+            "title": "Quarantined At",
+            "type": "string"
+          },
+          "rows_received": {
+            "description": "Rows the source sent in this batch",
+            "title": "Rows Received",
+            "type": "integer"
+          },
+          "rows_written": {
+            "description": "Rows this batch put into raw (the others were there already)",
+            "title": "Rows Written",
+            "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "released",
+              "discarded"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "window_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window From"
+          },
+          "window_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window To"
+          }
+        },
+        "required": [
+          "run_id",
+          "batch_seq",
+          "source_id",
+          "mode",
+          "window_from",
+          "window_to",
+          "rows_received",
+          "rows_written",
+          "failure_reason",
+          "quarantined_at",
+          "state",
+          "handled",
+          "contract_version",
+          "impact"
+        ],
+        "title": "BatchDetail",
+        "type": "object"
+      },
+      "BatchRow": {
+        "properties": {
+          "fields": {
+            "additionalProperties": true,
+            "description": "The fields the field visibility matrix shows the admin role",
+            "title": "Fields",
+            "type": "object"
+          },
+          "hidden": {
+            "description": "Names of the fields not shown",
+            "items": {
+              "type": "string"
+            },
+            "title": "Hidden",
+            "type": "array"
+          },
+          "ingested_at": {
+            "format": "date-time",
+            "title": "Ingested At",
+            "type": "string"
+          },
+          "row_no": {
+            "title": "Row No",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row_no",
+          "ingested_at",
+          "fields",
+          "hidden"
+        ],
+        "title": "BatchRow",
+        "type": "object"
+      },
+      "BatchRows": {
+        "properties": {
+          "batch_seq": {
+            "title": "Batch Seq",
+            "type": "integer"
+          },
+          "hidden_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hidden Fields",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/BatchRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "visible_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Visible Fields",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_id",
+          "batch_seq",
+          "total",
+          "offset",
+          "limit",
+          "visible_fields",
+          "hidden_fields",
+          "rows"
+        ],
+        "title": "BatchRows",
+        "type": "object"
+      },
       "Change": {
         "properties": {
           "changed_at": {
@@ -227,6 +525,44 @@
         "title": "CheckSummary",
         "type": "object"
       },
+      "ClarificationBody": {
+        "additionalProperties": false,
+        "properties": {
+          "expected": {
+            "description": "The status the console showed; refused (409) if the database holds another",
+            "enum": [
+              "open",
+              "asked",
+              "answered"
+            ],
+            "title": "Expected",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why: required for every change (LD-06 2.3)",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "asked",
+              "answered",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "status",
+          "expected"
+        ],
+        "title": "ClarificationBody",
+        "type": "object"
+      },
       "Closing": {
         "properties": {
           "latest_closed": {
@@ -264,6 +600,50 @@
           "latest_published"
         ],
         "title": "Closing",
+        "type": "object"
+      },
+      "DecisionResponse": {
+        "properties": {
+          "batch_seq": {
+            "title": "Batch Seq",
+            "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "released",
+              "discarded"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "batch_seq",
+          "state"
+        ],
+        "title": "DecisionResponse",
+        "type": "object"
+      },
+      "DiscardBody": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "description": "Why: required for every change (LD-06 2.3)",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "DiscardBody",
         "type": "object"
       },
       "EnabledBody": {
@@ -330,8 +710,10 @@
             "enum": [
               "admin_only",
               "audit_unavailable",
+              "batch_unknown",
               "changed_meanwhile",
               "internal_error",
+              "item_unknown",
               "param_invalid",
               "request_invalid",
               "role_ambiguous",
@@ -365,6 +747,55 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Handling": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Release only: resolved or accepted",
+            "title": "Basis"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "client_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Kind"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "by",
+          "at",
+          "reason",
+          "basis",
+          "client_kind"
+        ],
+        "title": "Handling",
         "type": "object"
       },
       "HotParam": {
@@ -450,6 +881,487 @@
         "title": "HotParam",
         "type": "object"
       },
+      "Impact": {
+        "properties": {
+          "core_tables": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Core Tables",
+            "type": "array"
+          },
+          "correction_days": {
+            "title": "Correction Days",
+            "type": "integer"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ImpactDay"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: the batch's window is not a time span (a snapshot)",
+            "title": "Days"
+          },
+          "lineage_known": {
+            "description": "false: dbt has not recorded this source's lineage yet -- the metrics are unknown, not none",
+            "title": "Lineage Known",
+            "type": "boolean"
+          },
+          "mart_tables": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Mart Tables",
+            "type": "array"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricRef"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "raw_table": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Table"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "rows",
+          "lineage_known",
+          "raw_table",
+          "core_tables",
+          "metrics",
+          "mart_tables",
+          "correction_days"
+        ],
+        "title": "Impact",
+        "type": "object"
+      },
+      "ImpactDay": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "marts": {
+            "items": {
+              "$ref": "#/components/schemas/MartDay"
+            },
+            "title": "Marts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "marts"
+        ],
+        "title": "ImpactDay",
+        "type": "object"
+      },
+      "Item": {
+        "properties": {
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "impacted_rows": {
+            "description": "Rows affected when the item was first raised",
+            "title": "Impacted Rows",
+            "type": "integer"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "integer"
+          },
+          "last_changed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Changed At"
+          },
+          "lineage_known": {
+            "title": "Lineage Known",
+            "type": "boolean"
+          },
+          "metrics": {
+            "description": "Metrics fed by the item's source (the source's, not this value's)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "next": {
+            "description": "The statuses it may move to",
+            "items": {
+              "type": "string"
+            },
+            "title": "Next",
+            "type": "array"
+          },
+          "raised_at": {
+            "format": "date-time",
+            "title": "Raised At",
+            "type": "string"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "src_column": {
+            "title": "Src Column",
+            "type": "string"
+          },
+          "src_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Src Value"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "asked",
+              "answered",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "source_id",
+          "src_column",
+          "src_value",
+          "impacted_rows",
+          "status",
+          "raised_at",
+          "closed_at",
+          "last_changed_at",
+          "next",
+          "lineage_known",
+          "metrics"
+        ],
+        "title": "Item",
+        "type": "object"
+      },
+      "ItemChange": {
+        "properties": {
+          "changed_at": {
+            "format": "date-time",
+            "title": "Changed At",
+            "type": "string"
+          },
+          "changed_by": {
+            "title": "Changed By",
+            "type": "string"
+          },
+          "client_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Kind"
+          },
+          "new_status": {
+            "title": "New Status",
+            "type": "string"
+          },
+          "old_status": {
+            "title": "Old Status",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "changed_at",
+          "old_status",
+          "new_status",
+          "changed_by",
+          "reason",
+          "client_kind"
+        ],
+        "title": "ItemChange",
+        "type": "object"
+      },
+      "ItemDetail": {
+        "properties": {
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ItemChange"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "impacted_rows": {
+            "description": "Rows affected when the item was first raised",
+            "title": "Impacted Rows",
+            "type": "integer"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "integer"
+          },
+          "last_changed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Changed At"
+          },
+          "lineage_known": {
+            "title": "Lineage Known",
+            "type": "boolean"
+          },
+          "metrics": {
+            "description": "Metrics fed by the item's source (the source's, not this value's)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "next": {
+            "description": "The statuses it may move to",
+            "items": {
+              "type": "string"
+            },
+            "title": "Next",
+            "type": "array"
+          },
+          "raised_at": {
+            "format": "date-time",
+            "title": "Raised At",
+            "type": "string"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "src_column": {
+            "title": "Src Column",
+            "type": "string"
+          },
+          "src_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Src Value"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "asked",
+              "answered",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "source_id",
+          "src_column",
+          "src_value",
+          "impacted_rows",
+          "status",
+          "raised_at",
+          "closed_at",
+          "last_changed_at",
+          "next",
+          "lineage_known",
+          "metrics",
+          "history"
+        ],
+        "title": "ItemDetail",
+        "type": "object"
+      },
+      "ItemStatusResponse": {
+        "properties": {
+          "item_id": {
+            "title": "Item Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "status"
+        ],
+        "title": "ItemStatusResponse",
+        "type": "object"
+      },
+      "ItemsResponse": {
+        "properties": {
+          "closed": {
+            "title": "Closed",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "closed",
+          "items"
+        ],
+        "title": "ItemsResponse",
+        "type": "object"
+      },
+      "MartDay": {
+        "properties": {
+          "close_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Version"
+          },
+          "mart_table": {
+            "title": "Mart Table",
+            "type": "string"
+          },
+          "state": {
+            "description": "open: written again by the next run; correctable: closed, re-closed as a new version if its numbers change; frozen: closed beyond the correction window, not corrected automatically",
+            "enum": [
+              "open",
+              "correctable",
+              "frozen"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mart_table",
+          "state",
+          "close_version"
+        ],
+        "title": "MartDay",
+        "type": "object"
+      },
+      "MetricRef": {
+        "properties": {
+          "mart_table": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mart Table"
+          },
+          "metric_code": {
+            "title": "Metric Code",
+            "type": "string"
+          },
+          "name_ar": {
+            "title": "Name Ar",
+            "type": "string"
+          },
+          "name_en": {
+            "title": "Name En",
+            "type": "string"
+          },
+          "published": {
+            "title": "Published",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "metric_code",
+          "name_en",
+          "name_ar",
+          "mart_table",
+          "published"
+        ],
+        "title": "MetricRef",
+        "type": "object"
+      },
       "ParamBody": {
         "additionalProperties": false,
         "properties": {
@@ -523,6 +1435,58 @@
           "value"
         ],
         "title": "ParamResponse",
+        "type": "object"
+      },
+      "QuarantineResponse": {
+        "properties": {
+          "batches": {
+            "items": {
+              "$ref": "#/components/schemas/Batch"
+            },
+            "title": "Batches",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "handled"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "batches"
+        ],
+        "title": "QuarantineResponse",
+        "type": "object"
+      },
+      "ReleaseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "description": "resolved: the cause was removed; accepted: known and accepted as it is (LD-06 3.3)",
+            "enum": [
+              "resolved",
+              "accepted"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why: required for every change (LD-06 2.3)",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "basis"
+        ],
+        "title": "ReleaseBody",
         "type": "object"
       },
       "Run": {
@@ -1183,10 +2147,1124 @@
   "info": {
     "description": "The administration consoles' access to the database (LD-06). For the admin role only; every request, reads included, is audited; every change needs a reason.",
     "title": "OSS911 BI administration API",
-    "version": "0.6.0"
+    "version": "0.7.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/admin/clarifications": {
+      "get": {
+        "operationId": "clarification_list_v1_admin_clarifications_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "closed",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Closed",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only this source",
+            "in": "query",
+            "name": "source_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-z][a-z0-9_]{0,62}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this source",
+              "title": "Source Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Clarification List",
+        "tags": [
+          "M-03"
+        ]
+      }
+    },
+    "/v1/admin/clarifications/{item_id}": {
+      "get": {
+        "operationId": "clarification_detail_v1_admin_clarifications__item_id__get",
+        "parameters": [
+          {
+            "description": "meta.clarification_queue.item_id",
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "description": "meta.clarification_queue.item_id",
+              "maximum": 9000000000000000000,
+              "minimum": 1,
+              "title": "Item Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Clarification Detail",
+        "tags": [
+          "M-03"
+        ]
+      }
+    },
+    "/v1/admin/clarifications/{item_id}/status": {
+      "post": {
+        "operationId": "clarification_status_v1_admin_clarifications__item_id__status_post",
+        "parameters": [
+          {
+            "description": "meta.clarification_queue.item_id",
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "description": "meta.clarification_queue.item_id",
+              "maximum": 9000000000000000000,
+              "minimum": 1,
+              "title": "Item Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClarificationBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Clarification Status",
+        "tags": [
+          "M-03"
+        ]
+      }
+    },
+    "/v1/admin/quarantine": {
+      "get": {
+        "operationId": "quarantine_list_v1_admin_quarantine_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "default": "pending",
+              "enum": [
+                "pending",
+                "handled"
+              ],
+              "title": "State",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this source",
+            "in": "query",
+            "name": "source_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-z][a-z0-9_]{0,62}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this source",
+              "title": "Source Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuarantineResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Quarantine List",
+        "tags": [
+          "M-03"
+        ]
+      }
+    },
+    "/v1/admin/quarantine/{run_id}/{batch_seq}": {
+      "get": {
+        "operationId": "quarantine_batch_v1_admin_quarantine__run_id___batch_seq__get",
+        "parameters": [
+          {
+            "description": "meta.ingest_batch.run_id",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "meta.ingest_batch.run_id",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "meta.ingest_batch.batch_seq",
+            "in": "path",
+            "name": "batch_seq",
+            "required": true,
+            "schema": {
+              "description": "meta.ingest_batch.batch_seq",
+              "maximum": 2000000000,
+              "minimum": 1,
+              "title": "Batch Seq",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Quarantine Batch",
+        "tags": [
+          "M-03"
+        ]
+      }
+    },
+    "/v1/admin/quarantine/{run_id}/{batch_seq}/discard": {
+      "post": {
+        "operationId": "quarantine_discard_v1_admin_quarantine__run_id___batch_seq__discard_post",
+        "parameters": [
+          {
+            "description": "meta.ingest_batch.run_id",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "meta.ingest_batch.run_id",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "meta.ingest_batch.batch_seq",
+            "in": "path",
+            "name": "batch_seq",
+            "required": true,
+            "schema": {
+              "description": "meta.ingest_batch.batch_seq",
+              "maximum": 2000000000,
+              "minimum": 1,
+              "title": "Batch Seq",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscardBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Quarantine Discard",
+        "tags": [
+          "M-03"
+        ]
+      }
+    },
+    "/v1/admin/quarantine/{run_id}/{batch_seq}/release": {
+      "post": {
+        "operationId": "quarantine_release_v1_admin_quarantine__run_id___batch_seq__release_post",
+        "parameters": [
+          {
+            "description": "meta.ingest_batch.run_id",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "meta.ingest_batch.run_id",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "meta.ingest_batch.batch_seq",
+            "in": "path",
+            "name": "batch_seq",
+            "required": true,
+            "schema": {
+              "description": "meta.ingest_batch.batch_seq",
+              "maximum": 2000000000,
+              "minimum": 1,
+              "title": "Batch Seq",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Quarantine Release",
+        "tags": [
+          "M-03"
+        ]
+      }
+    },
+    "/v1/admin/quarantine/{run_id}/{batch_seq}/rows": {
+      "get": {
+        "operationId": "quarantine_rows_v1_admin_quarantine__run_id___batch_seq__rows_get",
+        "parameters": [
+          {
+            "description": "meta.ingest_batch.run_id",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "meta.ingest_batch.run_id",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "meta.ingest_batch.batch_seq",
+            "in": "path",
+            "name": "batch_seq",
+            "required": true,
+            "schema": {
+              "description": "meta.ingest_batch.batch_seq",
+              "maximum": 2000000000,
+              "minimum": 1,
+              "title": "Batch Seq",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 2000000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchRows"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Quarantine Rows",
+        "tags": [
+          "M-03"
+        ]
+      }
+    },
     "/v1/admin/sources": {
       "get": {
         "operationId": "source_list_v1_admin_sources_get",

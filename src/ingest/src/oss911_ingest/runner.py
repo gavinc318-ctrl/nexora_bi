@@ -446,14 +446,15 @@ class BatchWriter:
                 (self.source_id, name, f"first seen in run {self.run_id} batch {b.seq}"))
         for column, counts in clar.items():
             for value, n in counts.items():
-                # One open item per value: the queue is sorted by impact and is useless if it repeats every 5 minutes.
+                # One item per value until it is closed (change 0022: an answered item waits for its release, not raised again).
+                # The queue is sorted by impact and is useless if it repeats every 5 minutes.
                 # impacted_rows is the count when first raised (ingest cannot update the item)
                 self.conn.execute(
                     """INSERT INTO meta.clarification_queue (source_id, src_column, src_value, impacted_rows)
                        SELECT %s, %s, %s, %s WHERE NOT EXISTS (
                            SELECT 1 FROM meta.clarification_queue
                             WHERE source_id = %s AND src_column = %s AND src_value = %s
-                              AND status IN ('open', 'asked'))""",
+                              AND status <> 'closed')""",
                     (self.source_id, column, value, n, self.source_id, column, value))
         return {"written": written, "quarantine": "; ".join(quarantine)}
 

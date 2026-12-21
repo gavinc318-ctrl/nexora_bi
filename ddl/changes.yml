@@ -156,3 +156,9 @@
   summary: Re-sweeps catch up what is owed (DD-103) -- meta.run_log.resweep_day; meta.resweep_open_days, the one definition of a source day whose re-sweep has not reached core (pending / owed, failed nights), shared by closing, monitoring and the nightly re-sweep; oss911_monitor may read when a source was disabled
   files:
     - changes/0021_resweep_owed.sql
+
+- id: "0022"
+  run_as: owner
+  summary: Handling quarantined batches and clarification items (M-03, LD-06 3.3) -- the trace fields and release basis on meta.quarantine_batch; meta.quarantine_batch_rows, the administration path's only way into raw, masked by the field visibility matrix; clarification transitions guarded and logged in audit.clarification_change_log; meta.raw_lineage, the core tables each raw table feeds, written by dbt from its graph
+  files:
+    - changes/0022_quarantine_and_clarification_handling.sql

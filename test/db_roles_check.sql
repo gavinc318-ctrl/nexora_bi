@@ -612,6 +612,66 @@ SET ROLE :"admin_user";
 SELECT pg_temp.expect_denied($$SELECT * FROM meta.resweep_open_days('icp_cdr_voice', 'fact_call_leg', current_date - 3, current_date)$$);
 RESET ROLE;
 
+-- ---------- Handling quarantined batches and clarification items (0022, M-03) ----------
+-- The administration path decides a pending batch once, with its trace; reads a quarantined batch's rows only through
+-- meta.quarantine_batch_rows (no SELECT on raw); moves clarification items along the guard's transitions and logs
+-- each. dbt keeps meta.raw_lineage. Nobody else may do any of it.
+SET ROLE :"admin_user";
+-- The fixture's batch 2 is still pending (batch 1 was released above): a discard takes no basis; a release with its
+-- basis and the trace fields goes through; then it is final
+SELECT pg_temp.expect_error ($$UPDATE meta.quarantine_batch SET state = 'discarded', handling_basis = 'accepted',
+                                   handled_by = 'x', handled_at = now(), handling_reason = 'x'
+                               WHERE run_id = '00000000-0000-0000-0000-0000000000c1' AND batch_seq = 2$$,
+                             '%ck_quarantine_handling_basis%');
+SELECT pg_temp.expect_ok    ($$UPDATE meta.quarantine_batch SET state = 'released', handling_basis = 'accepted',
+                                   handled_by = 'x', handled_by_display = 'x', handled_at = now(), handling_reason = 'x',
+                                   client_kind = 'portal', client_address = '127.0.0.1'
+                               WHERE run_id = '00000000-0000-0000-0000-0000000000c1' AND batch_seq = 2$$);
+SELECT pg_temp.expect_error ($$UPDATE meta.quarantine_batch SET client_kind = 'api'
+                               WHERE run_id = '00000000-0000-0000-0000-0000000000c1' AND batch_seq = 2$$, '%released%');
+SELECT pg_temp.expect_denied($$UPDATE meta.quarantine_batch SET failure_reason = 'x' WHERE false$$);
+SELECT pg_temp.expect_denied($$SELECT * FROM raw.icp_cdr_voice LIMIT 1$$);
+SELECT pg_temp.expect_ok    ($$SELECT * FROM meta.quarantine_batch_rows('00000000-0000-0000-0000-0000000000c1', 1, 10, 0)$$);
+SELECT pg_temp.expect_error ($$SELECT * FROM meta.quarantine_batch_rows('00000000-0000-0000-0000-0000000000c1', 9, 10, 0)$$,
+                             '%not registered in quarantine%');
+SELECT pg_temp.expect_error ($$SELECT * FROM meta.quarantine_batch_rows('00000000-0000-0000-0000-0000000000c1', 1, 501, 0)$$,
+                             '%limit must be%');
+SELECT pg_temp.expect_ok    ($$SELECT item_id FROM meta.clarification_queue WHERE source_id = 'zz_check' FOR UPDATE$$);
+SELECT pg_temp.expect_ok    ($$UPDATE meta.clarification_queue SET status = 'asked'
+                               WHERE source_id = 'zz_check' AND src_column = 'CALLTYPE'$$);
+SELECT pg_temp.expect_error ($$UPDATE meta.clarification_queue SET status = 'open'
+                               WHERE source_id = 'zz_check' AND src_column = 'CALLTYPE'$$, '%not an allowed transition%');
+SELECT pg_temp.expect_error ($$UPDATE meta.clarification_queue SET status = 'closed'
+                               WHERE source_id = 'zz_check' AND src_column = 'CALLTYPE'$$, '%ck_clarification_closed_at%');
+SELECT pg_temp.expect_denied($$UPDATE meta.clarification_queue SET impacted_rows = 0 WHERE false$$);
+SELECT pg_temp.expect_ok    ($$INSERT INTO audit.clarification_change_log (item_id, old_status, new_status, changed_by, reason)
+                               SELECT item_id, 'open', 'asked', 'x', 'x' FROM meta.clarification_queue
+                                WHERE source_id = 'zz_check' AND src_column = 'CALLTYPE'$$);
+SELECT pg_temp.expect_ok    ($$SELECT * FROM audit.clarification_change_log$$);
+SELECT pg_temp.expect_denied($$UPDATE audit.clarification_change_log SET reason = 'y'$$);
+SELECT pg_temp.expect_denied($$DELETE FROM audit.clarification_change_log$$);
+SELECT pg_temp.expect_ok    ($$SELECT * FROM meta.raw_lineage$$);
+SELECT pg_temp.expect_denied($$DELETE FROM meta.raw_lineage$$);
+RESET ROLE;
+SET ROLE :"transform_user";
+SELECT pg_temp.expect_ok    ($$INSERT INTO meta.raw_lineage (raw_table, core_table) VALUES ('raw.zz_check', 'core.zz_check')$$);
+SELECT pg_temp.expect_ok    ($$DELETE FROM meta.raw_lineage WHERE raw_table = 'raw.zz_check'$$);
+SELECT pg_temp.expect_error ($$INSERT INTO meta.raw_lineage (raw_table, core_table) VALUES ('raw.x', 'mart.x')$$,
+                             '%raw_lineage_core_table_check%');
+SELECT pg_temp.expect_denied($$SELECT * FROM meta.quarantine_batch_rows('00000000-0000-0000-0000-0000000000c1', 1, 10, 0)$$);
+SELECT pg_temp.expect_denied($$INSERT INTO audit.clarification_change_log (item_id, old_status, new_status, changed_by, reason)
+                               VALUES (1, 'open', 'asked', 'x', 'x')$$);
+RESET ROLE;
+SET ROLE :"ingest_user";
+SELECT pg_temp.expect_denied($$SELECT * FROM meta.quarantine_batch_rows('00000000-0000-0000-0000-0000000000c1', 1, 10, 0)$$);
+SELECT pg_temp.expect_denied($$INSERT INTO meta.raw_lineage (raw_table, core_table) VALUES ('raw.x', 'core.x')$$);
+RESET ROLE;
+SET ROLE :"query_user";
+SELECT pg_temp.expect_denied($$SELECT * FROM meta.quarantine_batch_rows('00000000-0000-0000-0000-0000000000c1', 1, 10, 0)$$);
+SELECT pg_temp.expect_denied($$UPDATE meta.quarantine_batch SET state = 'released' WHERE false$$);
+SELECT pg_temp.expect_denied($$UPDATE meta.clarification_queue SET status = 'asked' WHERE false$$);
+RESET ROLE;
+
 -- ---------- Ownership and PUBLIC ----------
 DO $$
 DECLARE bad text;
