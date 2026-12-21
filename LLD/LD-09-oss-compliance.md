@@ -51,6 +51,8 @@ format: converted from docx, content unchanged
 
 【2026-11-24 补充，DD-102】展现层的前端依赖：React、TypeScript（仅构建期）、Ant Design、Apache ECharts、i18next 与 react-i18next，按各项目声明为 MIT 或 Apache 2.0。与服务端组件不同，前端依赖会被打包进交付的静态文件、随产品分发，因此许可核对的对象是整棵依赖树而不只是直接依赖：开发机在锁定依赖时做许可扫描，结果登记 compliance/components.csv，出现非宽松许可即不得引入。Superset 第一版不部署，其在清单中的状态相应改为未采用并注明原因（DD-102）。【2026-11-25 补充】许可清单分两张：随产品分发的包用严格的宽松许可清单，只在构建期使用的包可另放宽若干常见许可但不含 GPL 类；是否随产品分发按实际打包结果判定。交付的静态文件须附构建时自动生成的第三方声明文件（各包版权声明与许可文本，含 Apache 的 NOTICE），这是分发义务。字体 IBM Plex Sans Arabic（OFL）随包打入。Node 与 npm 离线缓存作为构建物料包随源码归档，不属交付系统的运行组件。
 
+【2026-12-21 补充，DD-105】导出所用组件：WeasyPrint（BSD 3-Clause）与 python-docx（MIT）已在清单，openpyxl（MIT）用于 Excel；新增一项 pypdfium2，用于把单页 PDF 转为位图以插入 Word，按其声明为宽松许可。它的轮子自带 PDFium 的二进制，PDFium 自身及其内含第三方库的许可须一并核对并登记，这一步由开发机在锁定依赖时完成，不符即不得引入。WeasyPrint 依赖操作系统的排版库（Pango 等，LGPL），属动态使用的系统库，按 4.2 的纪律不修改、不静态链接。
+
 ## 4  许可判定与传染性分析
 
 ### 4.1  先厘清本项目中「传染」的实际含义
