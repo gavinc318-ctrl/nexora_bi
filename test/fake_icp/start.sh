@@ -4,7 +4,8 @@
 # 用法：  test/fake_icp/start.sh [种子]          种子默认 1
 #
 # 账号与端口都从 /etc/oss911/icp.env 读——那是接入程序读的同一份文件（30-python 在开发机上生成），
-# 所以两边永远一致，不用记口令。前台运行，Ctrl+C 停止；要一直开着就另开一个终端跑它。
+# 所以两边永远一致，不用记口令。前台运行，Ctrl+C 停止。要一直开着（开机自启、退出登录不停），
+# 改用 sudo test/fake_icp/install-service.sh 装成服务 oss911-fake-icp。
 #
 # 口令会出现在假接口进程的命令行里（ps 看得到）。假接口只在开发机、只监听 127.0.0.1，可以接受；
 # 不得照搬到任何真实服务（runbook/09）。
@@ -29,6 +30,11 @@ fi
 
 # 端口已被占用多半是上一次的假接口还开着
 if ss -ltn "sport = :$port" | grep -q LISTEN; then
+    if systemctl is-active --quiet oss911-fake-icp; then
+        echo "假接口已作为服务 oss911-fake-icp 在跑（install-service.sh 装的），不用再起。" >&2
+        echo "看日志：journalctl -u oss911-fake-icp -f    改了代码：sudo systemctl restart oss911-fake-icp" >&2
+        exit 1
+    fi
     echo "端口 $port 已被占用。查看占用者：  sudo ss -ltnp 'sport = :$port'" >&2
     echo "若是上一次的假接口，到它的终端按 Ctrl+C，或：  pkill -f 'fake_icp/server.py --port $port'" >&2
     exit 1

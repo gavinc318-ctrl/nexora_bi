@@ -48,6 +48,8 @@ raw，并登记 `meta.quarantine_batch`**，退出码仍是 0——隔离是设�
 ```
 
 看到「假 ICP 接口：端口 18080 …」即起来了。终端关掉或机器重启它就没了，每次要重起。
+要它一直开着（开机自启）：`sudo ~/src/nexora_bi/test/fake_icp/install-service.sh`，装成服务 `oss911-fake-icp`
+（见 `test/fake_icp/README.md`）。2026-12-03 起假接口停了 18 天没人发现，各源连续失败、报表无数据。
 
 **二、第一次增量**，以接入程序真实运行的身份（airflow）执行，水位从 2 小时前开始（时间按 UTC，契约
 `window.source_timezone`）：

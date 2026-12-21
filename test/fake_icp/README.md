@@ -20,6 +20,20 @@
 test/fake_icp/start.sh [种子]
 ```
 
+要一直开着（开机自启、退出登录或关终端都不停），装成系统服务 `oss911-fake-icp`：
+
+```bash
+sudo test/fake_icp/install-service.sh [种子]     # 装好并启动；改种子就带新种子再跑一次
+systemctl status oss911-fake-icp                 # 日志：journalctl -u oss911-fake-icp -f
+sudo systemctl restart oss911-fake-icp           # 改了 server.py 等之后（服务直接跑工作副本里的代码）
+sudo test/fake_icp/install-service.sh --remove   # 停止并删除
+```
+
+不用用户服务（`systemctl --user`）：口令在 `/etc/oss911/icp.env`（airflow 所有、0600），用户服务读不到，
+只能把口令复制出 `/etc/oss911`；开发账号也没开 linger，退出登录用户服务就停。系统服务用 `LoadCredential`
+由 systemd 读这份文件、交给进程私有的凭据目录（`--env-file`），进程以调用 sudo 的用户运行，口令不上命令行。
+重启后 `/_fake/control` 调过的「此刻」与注入回到默认。
+
 不经脚本、手工指定账号时：
 
 ```bash

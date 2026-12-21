@@ -65,7 +65,7 @@ trace（`npx playwright show-trace <文件>`）。
 | 停在 `#username` 找不到 | 门户 `config.json` 里的 Keycloak 地址打不开，或已登录（不该发生：每项一个新浏览器上下文） |
 | roles 的目录比对失败 | 46 没跑：库里的报表定义与仓库的 `reports/` 不一致 |
 | csp 多出别的拒绝 | 某个组件开始注入样式或脚本。**不要放宽策略**，看是哪一条、哪个组件（Mac 侧 11-25 注七） |
-| R-04 / ct101 没有行 | 近 7 天没有 101 的话单：假 ICP（18080）没在跑 |
+| R-04 / ct101 没有行 | 近 7 天没有 101 的话单：假 ICP（18080）没在跑。`systemctl status oss911-fake-icp`；没装就 `sudo test/fake_icp/install-service.sh`（runbook 10） |
 
 ## 开发侧怎么验的
 

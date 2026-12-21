@@ -342,21 +342,51 @@ def make_server(host: str, port: int, state: State) -> ThreadingHTTPServer:
     return ThreadingHTTPServer((host, port), handler)
 
 
+ENV_PREFIX = "OSS911_CRED_ICP_CMS_SERVICE_ACCOUNT"
+ENV_HOST = "OSS911_HOST_ICP_CMS_GATEWAY"
+
+
+def read_env_file(path: str) -> tuple[str, str, int]:
+    """从接入程序的 icp.env 取账号、口令与端口（地址里的端口）。
+
+    systemd 单元以 LoadCredential 把 /etc/oss911/icp.env 交给本进程（oss911-fake-icp.service），
+    口令因此不上命令行、不出 /etc/oss911。"""
+    vals = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            k, sep, v = line.strip().partition("=")
+            if sep:
+                vals[k] = v
+    user, pw, url = (vals.get(f"{ENV_PREFIX}_USER"), vals.get(f"{ENV_PREFIX}_PASSWORD"), vals.get(ENV_HOST, ""))
+    m = re.match(r"^https?://[^:/]+:(\d+)", url)
+    if not (user and pw and m):
+        raise SystemExit(f"{path}: 缺 {ENV_PREFIX}_USER / _PASSWORD，或 {ENV_HOST} 不带端口（'{url}'）")
+    return user, pw, int(m.group(1))
+
+
 def main():
     ap = argparse.ArgumentParser(description="假 ICP 接口服务（开发期测试工具，不交付）")
     ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=18080)
+    ap.add_argument("--port", type=int, default=None, help="默认 18080；给了 --env-file 时取其中地址的端口")
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--account", action="append", required=True,
+    ap.add_argument("--account", action="append", default=[],
                     help="agentId:password，可重复；必须显式给出——仓库里不留任何口令，哪怕是假接口的")
+    ap.add_argument("--env-file", help="接入程序的 icp.env（或 systemd 交来的它的副本）：账号、口令与端口从这里取")
     ap.add_argument("--token-ttl", type=int, default=600)
     ap.add_argument("--emit-mode", choices=["on_leave", "on_enter"], default="on_leave")
     a = ap.parse_args()
     accounts = dict(x.split(":", 1) for x in a.account)
-    srv = make_server(a.host, a.port, State(a.seed, accounts, a.token_ttl, a.emit_mode))
-    print(f"fake-icp listening on http://{a.host}:{a.port}  seed={a.seed} emit_mode={a.emit_mode}")
+    port = a.port
+    if a.env_file:
+        user, pw, env_port = read_env_file(a.env_file)
+        accounts[user] = pw
+        port = port or env_port
+    if not accounts:
+        ap.error("要给 --account 或 --env-file")
+    port = port or 18080
+    srv = make_server(a.host, port, State(a.seed, accounts, a.token_ttl, a.emit_mode))
+    print(f"fake-icp listening on http://{a.host}:{port}  seed={a.seed} emit_mode={a.emit_mode}", flush=True)
     srv.serve_forever()
-
 
 if __name__ == "__main__":
     main()
