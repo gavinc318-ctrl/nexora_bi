@@ -8,12 +8,26 @@ the audit (who is recorded by sub).
 
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 import psycopg
 import pytest
 
 SUP = dict(user="sup1", roles=("supervisor",))
 CT = dict(user="ct101", roles=("call_taker",), agent_no="101")
 ADM = dict(user="adm1", roles=("admin",))
+
+# The test database holds the days up to today, 34 by default (tools/svc_testdb.sh): ranges are counted back from
+# today. Fixed dates aged out of the data three weeks after they were written (2026-12-21)
+TODAY = date.today()
+
+
+def ago(days: int) -> str:
+    return (TODAY - timedelta(days=days)).isoformat()
+
+
+DATA = {"from": ago(40), "to": ago(-1)}
+SUNDAY = TODAY - timedelta(days=21 + TODAY.isoweekday() % 7)        # the Sunday three weeks back, or a little more
 
 
 @pytest.fixture()
@@ -34,7 +48,7 @@ def closed_day(db):
 
 
 def q(client, token, who, **body):
-    body.setdefault("range", {"from": "2026-10-01", "to": "2026-12-01"})
+    body.setdefault("range", DATA)
     return client.post("/v1/query", json=body, headers={"Authorization": token(**who)})
 
 
@@ -59,11 +73,12 @@ def test_ratio_is_sum_over_sum(client, token, db, closed_day):
 
 
 def test_week_sums_the_days(client, token):
-    days = q(client, token, SUP, metrics=["M-C01"], dimensions=["date"], range={"from": "2026-11-01", "to": "2026-11-15"})
-    weeks = q(client, token, SUP, metrics=["M-C01"], dimensions=["date"], granularity="week",
-              range={"from": "2026-11-01", "to": "2026-11-15"})
+    rng = {"from": SUNDAY.isoformat(), "to": (SUNDAY + timedelta(days=14)).isoformat()}
+    days = q(client, token, SUP, metrics=["M-C01"], dimensions=["date"], range=rng)
+    weeks = q(client, token, SUP, metrics=["M-C01"], dimensions=["date"], granularity="week", range=rng)
     assert days.status_code == weeks.status_code == 200
-    assert [w["date"] for w in weeks.json()["rows"]] == ["2026-11-01", "2026-11-08"]   # Sundays
+    assert [w["date"] for w in weeks.json()["rows"]] == [SUNDAY.isoformat(),
+                                                         (SUNDAY + timedelta(days=7)).isoformat()]   # Sundays
     assert sum(w["M-C01"] for w in weeks.json()["rows"]) == sum(d["M-C01"] for d in days.json()["rows"])
 
 
@@ -79,7 +94,7 @@ def test_supervisor_sees_every_agent_call_taker_only_himself(client, token):    
 
 
 def test_agent_names_supervisor_only(client, token):                                   # TC-DISC-02, fields
-    path = "/v1/dimensions/agent/members?metric=M-C09&from=2026-11-01&to=2026-11-16&attributes=agent_name_en"
+    path = f"/v1/dimensions/agent/members?metric=M-C09&from={ago(20)}&to={ago(5)}&attributes=agent_name_en"
     sup = client.get(path, headers={"Authorization": token(**SUP)})
     assert sup.status_code == 200 and sup.json()["members"][0]["agent_name_en"]
     ct = client.get(path, headers={"Authorization": token(**CT)})
@@ -110,7 +125,7 @@ def test_versions_chosen_before_filtering(client, token, db):
 
 def test_as_closed_lists_unclosed_days(client, token):
     r = q(client, token, SUP, metrics=["M-C01"], dimensions=["date"], data_version="as_closed",
-          range={"from": "2026-11-10", "to": "2027-01-01"})
+          range={"from": ago(10), "to": ago(-10)})
     assert r.status_code == 200
     meta = r.json()["meta"]
     assert meta["unclosed_dates"] or any(d["status"] == "not_built" for d in meta["days"])
@@ -118,7 +133,7 @@ def test_as_closed_lists_unclosed_days(client, token):
 
 
 def test_meta_in_progress_and_unlinked(client, token):
-    r = q(client, token, SUP, metrics=["M-C01"], dimensions=["date"], range={"from": "2026-10-01", "to": "2027-01-01"})
+    r = q(client, token, SUP, metrics=["M-C01"], dimensions=["date"], range={"from": ago(60), "to": ago(-10)})
     assert isinstance(r.json()["meta"]["in_progress_calls"], int)
     r = q(client, token, CT, metrics=["M-C09"], dimensions=["agent"])
     assert r.json()["meta"]["has_unlinked"] is False      # the call taker's own rows only

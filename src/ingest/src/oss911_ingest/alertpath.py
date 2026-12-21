@@ -8,7 +8,8 @@
   digest            daily at 08:00 report time (oss911-digest.timer). The previous calendar day in the report time
                     zone: every alert that fired (recovered ones too), the WARN tests (changed ones listed, unchanged
                     ones on one line each with the time they last changed), the items that only the digest reports
-                    (the oldest clarification item, removed agents not returned, the day-total reconciliation),
+                    (the oldest clarification item, removed agents not returned, the day-total reconciliation,
+                    disabled sources and how long they have been off, re-sweep days still owed -- DD-103),
                     expected checks not normal at the end of the day, and how much of the day the exporter was
                     scraped -- a quiet digest from a day without data is no good news. Read from Prometheus; sent
                     through the delivery side, never through Alertmanager's repeat notifications.
@@ -315,6 +316,45 @@ class Digest:
             return f"since {datetime.fromtimestamp(since, self.tz):%Y-%m-%d %H:00}"
         return "all day"
 
+    def sources(self) -> list[str]:
+        """Disabled sources and re-sweeps still owed (DD-103). A disabled source raises no outage, stall or re-sweep
+        alert -- it is a person's decision, logged in M-01 -- so it is said here, every day it stays off. Owed or
+        pending re-sweep days within one night's limit page nobody either: the next night sweeps them; listed here
+        so that a closing that waits a day is not a surprise."""
+        out = []
+        if not self.served("enabled"):
+            out.append(self.no_data("enabled"))
+        since = {l.get("source_id"): v for l, v in
+                 self.prom.query("oss911_source_disabled_since_timestamp_seconds", self.end)}
+        for lab, _ in sorted(self.prom.query("oss911_source_enabled == 0", self.end),
+                             key=lambda x: x[0].get("source_id", "")):
+            sid = lab.get("source_id")
+            if sid in since:
+                days = (self.end.timestamp() - since[sid]) / 86400
+                t = datetime.fromtimestamp(since[sid], self.tz)
+                out.append(f"  Source {sid}: DISABLED for {days:.1f} days (since {t:%Y-%m-%d %H:%M}, M-01); "
+                           "nothing is fetched, its re-sweeps are skipped and caught up once it is enabled")
+            else:
+                out.append(f"  Source {sid}: DISABLED (by a release, not in M-01's log: since when is not known)")
+        if not out and self.served("enabled"):
+            out.append("  All sources enabled")
+        if not self.served("resweep"):
+            out.append(self.no_data("resweep"))
+        owed = {l.get("source_id"): v for l, v in self.prom.query("oss911_resweep_owed_days", self.end)}
+        first = {l.get("source_id"): v for l, v in self.prom.query("oss911_resweep_first_missing_day", self.end)}
+        limit = {l.get("source_id"): v for l, v in self.prom.query("oss911_resweep_nightly_limit", self.end)}
+        missing = sorted(self.prom.query("oss911_resweep_missing_days > 0", self.end),
+                         key=lambda x: x[0].get("source_id", ""))
+        for lab, v in missing:
+            sid = lab.get("source_id")
+            o = owed.get(sid, 0)
+            out.append(f"  Re-sweep {sid}: {fmt_num(v)} day(s) not in core from {int(first.get(sid, 0))} "
+                       f"({fmt_num(o)} owed, swept by the next nights at most {fmt_num(limit.get(sid, 0))} a night; "
+                       f"{fmt_num(v - o)} pending: swept, a batch on its way or in quarantine)")
+        if not missing and self.served("resweep"):
+            out.append("  Re-sweeps: nothing owed")
+        return out
+
     def daily_only(self) -> list[str]:
         out = []
         if not self.served("clarification"):
@@ -368,6 +408,7 @@ class Digest:
         body += self.section("1. Alerts during the day (the heartbeat left out)", self.alerts)
         body += self.section("2. WARN tests, latest result at the end of the day", self.warns)
         body += self.section("3. Reported in the digest only", self.daily_only)
+        body += self.section("3a. Sources and re-sweeps (DD-103)", self.sources)
         body += self.section("4. Expected checks not normal at the end of the day", self.checks)
         body += self.section("5. Coverage", self.coverage)
         if self.errors:

@@ -46,13 +46,18 @@ def has_time_window(definition: dict) -> bool:
     return "max_span_hours" in win and "lookback_minutes" in win
 
 
-def build(managed: dict[str, dict], pools: dict[str, str], resweep_from: dict[str, str] | None = None) -> dict:
+def build(managed: dict[str, dict], pools: dict[str, str], resweep_from: dict[str, str] | None = None,
+          core_model: dict[str, str] | None = None, nightly_limit: int | None = None) -> dict:
     """managed: source_id -> {"contract_version", "enabled", "definition"}. Returns the manifest document.
 
-    resweep_from (contracts/resweep.yml): the first day each source is re-swept. A time-window source without a date
-    gets no re-sweep DAG yet -- the date is a decision made at go-live, never a default (Gavin, 2026-10-26).
+    From contracts/resweep.yml: resweep_from, the first day each source is re-swept. A time-window source without a
+    date gets no re-sweep DAG yet -- the date is a decision made at go-live, never a default (Gavin, 2026-10-26).
+    core_model, the model a re-swept day's batches must reach, and nightly_limit, the most source days one night
+    sweeps (DD-103): required for every source that is re-swept -- the closing, the monitoring and the nightly
+    re-sweep take them from here, so all three judge a day by the same model.
     """
     resweep_from = resweep_from or {}
+    core_model = core_model or {}
     problems, sources = [], []
     for sid in sorted(managed):
         m = managed[sid]
@@ -65,6 +70,12 @@ def build(managed: dict[str, dict], pools: dict[str, str], resweep_from: dict[st
         if day is not None and not (isinstance(day, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day)):
             problems.append(f"{sid}: resweep_from must be a date YYYY-MM-DD, got {day!r}")
         resweep = has_time_window(m["definition"]) and day is not None
+        if resweep:
+            model = core_model.get(sid)
+            if not (isinstance(model, str) and re.fullmatch(r"[a-z][a-z0-9_]*", model)):
+                problems.append(f"{sid}: re-swept but core_model.{sid} is missing or not a model name, got {model!r}")
+            if not (isinstance(nightly_limit, int) and not isinstance(nightly_limit, bool) and nightly_limit > 0):
+                problems.append(f"{sid}: re-swept but nightly_limit is not a positive whole number, got {nightly_limit!r}")
         sources.append({
             "source_id": sid,
             "contract_version": m["contract_version"],
@@ -73,6 +84,8 @@ def build(managed: dict[str, dict], pools: dict[str, str], resweep_from: dict[st
             "pool": pools.get(sid),
             "resweep": resweep,
             "resweep_from": day if resweep else None,
+            "resweep_core_model": core_model.get(sid) if resweep else None,
+            "resweep_limit": nightly_limit if resweep else None,
             # The zone the re-sweep's days are counted in: the source's own (contract window.source_timezone)
             "timezone": ((m["definition"].get("window") or {}).get("source_timezone")) if resweep else None,
         })

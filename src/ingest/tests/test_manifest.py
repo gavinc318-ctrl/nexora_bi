@@ -46,10 +46,30 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(day["pool"], "icp_cms")
 
     def test_fields(self):
-        cdr = build(managed(), POOLS, {"icp_cdr_voice": "2026-10-25"})["sources"][1]
+        cdr = build(managed(), POOLS, {"icp_cdr_voice": "2026-10-25"}, {"icp_cdr_voice": "fact_call_leg"}, 7)["sources"][1]
         self.assertEqual(cdr, {"source_id": "icp_cdr_voice", "contract_version": 3, "enabled": True,
                                "schedule": "*/5 * * * *", "pool": "icp_cms", "resweep": True,
-                               "resweep_from": "2026-10-25", "timezone": "UTC"})
+                               "resweep_from": "2026-10-25", "resweep_core_model": "fact_call_leg",
+                               "resweep_limit": 7, "timezone": "UTC"})
+
+    def test_resweep_needs_core_model_and_limit(self):
+        """DD-103: closing, monitoring and the nightly re-sweep all take the core model and the limit from here"""
+        for core, limit in ((None, 7), ({"icp_cdr_voice": "Fact-Call"}, 7), ({"icp_cdr_voice": "fact_call_leg"}, 0),
+                            ({"icp_cdr_voice": "fact_call_leg"}, True), ({"icp_cdr_voice": "fact_call_leg"}, None)):
+            with self.subTest(core=core, limit=limit), self.assertRaises(ManifestError):
+                build(managed(), POOLS, {"icp_cdr_voice": "2026-10-25"}, core, limit)
+        # A source that is not re-swept needs neither
+        day = build(managed(), POOLS, {"icp_agent_day": "2026-10-25"})["sources"][0]
+        self.assertIsNone(day["resweep_core_model"])
+        self.assertIsNone(day["resweep_limit"])
+
+    def test_release_resweep_file_is_complete(self):
+        """contracts/resweep.yml as released builds: every source with a first day has a core model and the limit"""
+        import yaml
+        doc = yaml.safe_load((Path(INGEST).parents[1] / "contracts" / "resweep.yml").read_text(encoding="utf-8"))
+        out = build(managed(), POOLS, doc["resweep_from"], doc["core_model"], doc["nightly_limit"])["sources"]
+        cdr = next(s for s in out if s["source_id"] == "icp_cdr_voice")
+        self.assertEqual((cdr["resweep_core_model"], cdr["resweep_limit"]), ("fact_call_leg", 7))
 
     def test_resweep_needs_time_window_and_date(self):
         doc = build(managed(), POOLS, {"icp_agent_day": "2026-10-25"})["sources"]
@@ -109,6 +129,17 @@ class RunUsageTest(unittest.TestCase):
                 return cli.main(list(argv))
             except SystemExit as exc:
                 return exc.code
+
+    def test_owed_usage(self):
+        base = ("run", "--source", "x", "--mode", "resweep")
+        owed = ("--owed", "--from", "2026-10-26", "--core-model", "fact_call_leg", "--limit", "7")
+        self.assertEqual(self.code(*base, "--owed"), 2)                                            # needs the three
+        self.assertEqual(self.code(*base, *owed, "--day", "2026-10-01"), 2)                        # one or the other
+        self.assertEqual(self.code(*base, *owed[:-1], "0"), 2)                                     # limit >= 1
+        self.assertEqual(self.code(*base, "--owed", "--from", "26-10-2026", "--core-model", "m", "--limit", "7"), 2)
+        self.assertEqual(self.code(*base, "--day", "2026-10-01", "--limit", "7"), 2)               # --limit with --owed
+        self.assertEqual(self.code("run", "--source", "x", "--owed"), 2)                           # resweep only
+        self.assertEqual(cli.EXIT_DISABLED, 3)
 
     def test_resweep_usage(self):
         self.assertEqual(self.code("run", "--source", "x", "--mode", "resweep"), 2)                      # no --day

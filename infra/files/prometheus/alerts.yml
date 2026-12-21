@@ -67,6 +67,7 @@ groups:
           or absent(oss911_threshold{signal="batch_backlog_seconds"})
           or absent(oss911_threshold{signal="partition_min_days_ahead"})
           or absent(oss911_threshold{signal="agent_missing_consecutive"})
+          or absent(oss911_threshold{signal="resweep_failed_nights"})
         for: 5m
         labels: {severity: page}
         annotations:
@@ -78,10 +79,11 @@ groups:
              unless on(source_id) oss911_threshold{signal="source_consecutive_failures"})
           or (oss911_source_last_success_age_seconds
              unless on(source_id) oss911_threshold{signal="source_last_success_age_seconds"})
+          or (oss911_resweep_missing_days unless on(source_id) oss911_resweep_nightly_limit)
         for: 5m
         labels: {severity: page}
         annotations:
-          summary: "Source {{ $labels.source_id }} has no failure or age threshold: its outage alerts cannot fire"
+          summary: "Source {{ $labels.source_id }} has no failure, age or re-sweep limit: its outage alerts cannot fire"
 
   # ---------------------------------------------------------------- sources (LD-01 chapter 10)
   - name: oss911-sources
@@ -103,13 +105,26 @@ groups:
           summary: "Source {{ $labels.source_id }}: no successful run for {{ $value | humanizeDuration }}"
 
       # One day without its re-sweep in core holds the closing of every later day (NOTES 2026-11-23: source day
-      # 11-15, a week unnoticed)
+      # 11-15, a week unnoticed). Since DD-103 each night sweeps what is owed, so a day missed once is swept the next
+      # night by itself: that is in the daily digest, not a page. A page when it will not resolve itself -- more owed
+      # than one night sweeps (a long outage, a source enabled again after weeks), or a day that keeps failing.
+      # Disabled sources have no re-sweep metrics at all (the exporter's enabled query): no page while off
       - alert: OSS911ResweepMissing
-        expr: oss911_resweep_missing_days > 0
+        expr: |
+          oss911_resweep_missing_days > on(source_id) group_left oss911_resweep_nightly_limit
         for: 10m
         labels: {severity: page}
         annotations:
-          summary: "Source {{ $labels.source_id }}: {{ $value }} source day(s) due for re-sweep not in core; closing waits"
+          summary: "Source {{ $labels.source_id }}: {{ $value }} source day(s) due for re-sweep not in core, more than one night sweeps; closing waits"
+
+      - alert: OSS911ResweepFailing
+        expr: |
+          oss911_resweep_failed_nights
+            >= on(job, instance) group_left oss911_threshold{signal="resweep_failed_nights"}
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: "Source {{ $labels.source_id }}: a source day's re-sweep has failed on {{ $value }} nights; closing waits"
 
       - alert: OSS911QuarantineWaiting
         expr: oss911_quarantine_pending > 0

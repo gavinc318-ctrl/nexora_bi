@@ -17,9 +17,13 @@ thresholds:
   agent_missing_consecutive: 3    # an agent asked for and missing from this many responses in a row (notify)
   partition_min_days_ahead: 20    # the last monthly partition of a table ends within this many days (page)
   clarification_oldest_days: 7    # the oldest open clarification item (daily digest only, never an alert)
+  resweep_failed_nights: 2        # a source day whose re-sweep failed on this many nights (page). One failed night
+                                  # is caught up by the next night's re-sweep and does not page; the closing waits a
+                                  # day and the digest lists it (DD-103 item four)
 
 # Per source of the DAG manifest; a source not listed takes default. models: the models that register the source's
-# batches, staging first and core last (backlog; the last one decides a re-sweep's day reached core)
+# batches, staging first and core last (backlog). Which model a re-swept day must reach is contracts/resweep.yml
+# core_model, through the DAG manifest -- the closing and the nightly re-sweep read it there too (DD-103)
 sources:
   default:
     max_consecutive_failures: 3

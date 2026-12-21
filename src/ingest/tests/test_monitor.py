@@ -199,6 +199,33 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual(len(calls), 2)
 
 
+class EnabledTest(unittest.TestCase):
+    """A source disabled at runtime (M-01) loses its per-source metrics and thresholds, though the manifest written at
+    the last deployment still says enabled (DD-103 item three)"""
+
+    setUp = CollectorTest.setUp
+    tearDown = CollectorTest.tearDown
+
+    def test_live_flag_wins_over_the_manifest(self):
+        ctx = monitor.Context({}, [{"source_id": "a", "enabled": True}, {"source_id": "b", "enabled": False},
+                                   {"source_id": "c", "enabled": True}], NOW)
+        self.assertEqual([s["source_id"] for s in ctx.enabled_sources()], ["a", "c"])      # before q_enabled ran
+        ctx.enabled = {"a": False, "b": True}
+        self.assertEqual([s["source_id"] for s in ctx.enabled_sources()], ["b", "c"])      # c unknown: manifest
+
+    def test_thresholds_follow_the_live_flag(self):
+        def disable(cur, ctx):
+            ctx.enabled = {"icp_cdr_voice": False}
+            return Metrics()
+        monitor.QUERIES = [("enabled", disable)]
+        text = Collector(self.settings, connect=_Conn).refresh()
+        self.assertNotIn('signal="source_consecutive_failures",source_id="icp_cdr_voice"', text)
+        self.assertIn('oss911_threshold{signal="closing_lag_days"} 3', text)
+        monitor.QUERIES = [("enabled", lambda cur, ctx: Metrics())]
+        text = Collector(self.settings, connect=_Conn).refresh()
+        self.assertIn('signal="source_consecutive_failures",source_id="icp_cdr_voice"', text)
+
+
 class AlertPathStateTest(unittest.TestCase):
     """The alert path's state files are served; a task without a state file has no series (the rules' absent())"""
 

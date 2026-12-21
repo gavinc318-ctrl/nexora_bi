@@ -12,7 +12,12 @@
 #            and both would pass for history -- the defect this guards against
 #   phase 2: the pending batch is discarded in quarantine -> 14, 15 and 16 are final; 17 is not (source day 17 has
 #            no re-sweep)
-# Also: without var resweep_from the closing refuses to compile.
+# The function behind it, meta.resweep_open_days (change 0021, DD-103) -- the one definition the nightly re-sweep and
+# the monitoring share -- is asked directly as well, from the first re-sweep day to 2030-01-17:
+#   phase 1: 15 pending (swept, a batch on its way), 17 owed with 2 failed nights (two failed runs on the night of
+#            the 18th count once, a partial one on the 19th once more); 16 is done and not listed
+#   phase 2: 15 is done as well; only 17 is left, owed
+# Also: without var resweep_from, or without var resweep_core_model, the closing refuses to compile.
 #
 # Everything is one transaction rolled back at the end: no trace in the database.
 #
@@ -27,10 +32,17 @@ PSQL=(psql -X -q -At -v ON_ERROR_STOP=1 "$@")
 DAYS="(select d::integer as date_key from unnest(array[20300114, 20300115, 20300116, 20300117]) d)"
 INLINE="{{ mart_final_days('icp_cdr_voice', '$DAYS') }} order by 1"
 
-if $DBT compile --quiet --inline "$INLINE" >/dev/null 2>&1; then
+if $DBT compile --quiet --inline "$INLINE" --vars '{"resweep_core_model": {"icp_cdr_voice": "fact_call_leg"}}' \
+        >/dev/null 2>&1; then
     echo "FAIL: closing compiled without var resweep_from"; exit 1
 fi
-SQL=$($DBT compile --quiet --inline "$INLINE" --vars '{"resweep_from": {"icp_cdr_voice": "2030-01-15"}}')
+if $DBT compile --quiet --inline "$INLINE" --vars '{"resweep_from": {"icp_cdr_voice": "2030-01-15"}}' >/dev/null 2>&1; then
+    echo "FAIL: closing compiled without var resweep_core_model"; exit 1
+fi
+SQL=$($DBT compile --quiet --inline "$INLINE" \
+      --vars '{"resweep_from": {"icp_cdr_voice": "2030-01-15"}, "resweep_core_model": {"icp_cdr_voice": "fact_call_leg"}}')
+OPEN="SELECT string_agg(source_day || ' ' || state || ' ' || failed_nights, ',' ORDER BY source_day)
+        FROM meta.resweep_open_days('icp_cdr_voice', 'fact_call_leg', '2030-01-15', '2030-01-17')"
 
 out=$("${PSQL[@]}" <<EOF
 BEGIN;
@@ -47,15 +59,22 @@ VALUES ('fact_call_leg', '00000000-0000-0000-0000-00000000c015', 1),
        ('fact_call_leg', '00000000-0000-0000-0000-00000000c016', 1);
 INSERT INTO meta.quarantine_batch (run_id, batch_seq, failure_reason, row_count)
 VALUES ('00000000-0000-0000-0000-00000000c015', 2, 'closing check fixture', 5);
+-- Source day 17: no successful re-sweep; it failed twice on the night of the 18th and ended partial on the 19th
+INSERT INTO meta.run_log (run_id, source_id, contract_version, started_at, finished_at, outcome, resweep_day)
+VALUES ('00000000-0000-0000-0000-0000000f0171', 'icp_cdr_voice', 1, '2030-01-18 02:00Z', '2030-01-18 02:01Z', 'failed', '2030-01-17'),
+       ('00000000-0000-0000-0000-0000000f0172', 'icp_cdr_voice', 1, '2030-01-18 02:03Z', '2030-01-18 02:04Z', 'failed', '2030-01-17'),
+       ('00000000-0000-0000-0000-0000000f0173', 'icp_cdr_voice', 1, '2030-01-19 02:00Z', '2030-01-19 02:09Z', 'partial', '2030-01-17');
 SELECT 'phase1:' || coalesce(string_agg(date_key::text, ',' ORDER BY date_key), '') FROM ($SQL) f;
+SELECT 'open1:' || coalesce(($OPEN), '');
 UPDATE meta.quarantine_batch SET state = 'discarded', handled_by = 'closing-check', handled_at = now(),
        handling_reason = 'closing check fixture'
  WHERE run_id = '00000000-0000-0000-0000-00000000c015' AND batch_seq = 2;
 SELECT 'phase2:' || coalesce(string_agg(date_key::text, ',' ORDER BY date_key), '') FROM ($SQL) f;
+SELECT 'open2:' || coalesce(($OPEN), '');
 ROLLBACK;
 EOF
 )
-expected=$'phase1:20300114\nphase2:20300114,20300115,20300116'
+expected=$'phase1:20300114\nopen1:2030-01-15 pending 0,2030-01-17 owed 2\nphase2:20300114,20300115,20300116\nopen2:2030-01-17 owed 2'
 if [ "$out" != "$expected" ]; then
     printf 'FAIL: final days\n  got:\n%s\n  expected:\n%s\n' "$out" "$expected"; exit 1
 fi

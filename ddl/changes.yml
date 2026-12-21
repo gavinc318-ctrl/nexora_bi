@@ -150,3 +150,9 @@
   summary: The administration consoles' audit (LD-06 2.2 · 2.5, step 11) -- audit.access_log action 'admin' (every administration request, reads included); changed_by_display, client_kind and client_address on the three change logs
   files:
     - changes/0020_admin_audit.sql
+
+- id: "0021"
+  run_as: owner
+  summary: Re-sweeps catch up what is owed (DD-103) -- meta.run_log.resweep_day; meta.resweep_open_days, the one definition of a source day whose re-sweep has not reached core (pending / owed, failed nights), shared by closing, monitoring and the nightly re-sweep; oss911_monitor may read when a source was disabled
+  files:
+    - changes/0021_resweep_owed.sql

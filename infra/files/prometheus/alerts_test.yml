@@ -28,7 +28,50 @@ tests:
         alertname: OSS911SourceThresholdMissing
         exp_alerts:
           - exp_labels: {severity: page, job: oss911_monitor, instance: m, source_id: icp_new}
-            exp_annotations: {summary: "Source icp_new has no failure or age threshold: its outage alerts cannot fire"}
+            exp_annotations: {summary: "Source icp_new has no failure, age or re-sweep limit: its outage alerts cannot fire"}
+
+  # Re-sweep (DD-103): owed days within one night's limit do not page -- the next night sweeps them; more than the
+  # limit does; so does a day that failed on as many nights as the threshold. A source without a limit trips the guard
+  - interval: 1m
+    input_series:
+      - series: 'oss911_resweep_missing_days{job="oss911_monitor",instance="m",source_id="icp_cdr_voice"}'
+        values: '1x12 7x12 8x12 1x12'
+      - series: 'oss911_resweep_nightly_limit{job="oss911_monitor",instance="m",source_id="icp_cdr_voice"}'
+        values: '7x48'
+      - series: 'oss911_resweep_failed_nights{job="oss911_monitor",instance="m",source_id="icp_cdr_voice"}'
+        values: '0x12 1x12 1x12 2x12'
+      - series: 'oss911_threshold{job="oss911_monitor",instance="m",signal="resweep_failed_nights"}'
+        values: '2x48'
+      - series: 'oss911_resweep_missing_days{job="oss911_monitor",instance="m",source_id="icp_new"}'
+        values: '0x48'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: OSS911ResweepMissing
+        exp_alerts: []
+      - eval_time: 23m
+        alertname: OSS911ResweepMissing
+        exp_alerts: []
+      - eval_time: 37m
+        alertname: OSS911ResweepMissing
+        exp_alerts:
+          - exp_labels: {severity: page, job: oss911_monitor, instance: m, source_id: icp_cdr_voice}
+            exp_annotations: {summary: "Source icp_cdr_voice: 8 source day(s) due for re-sweep not in core, more than one night sweeps; closing waits"}
+      - eval_time: 37m
+        alertname: OSS911ResweepFailing
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: OSS911ResweepFailing
+        exp_alerts:
+          - exp_labels: {severity: page, job: oss911_monitor, instance: m, source_id: icp_cdr_voice}
+            exp_annotations: {summary: "Source icp_cdr_voice: a source day's re-sweep has failed on 2 nights; closing waits"}
+      - eval_time: 50m
+        alertname: OSS911ResweepMissing
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: OSS911SourceThresholdMissing
+        exp_alerts:
+          - exp_labels: {severity: page, job: oss911_monitor, instance: m, source_id: icp_new}
+            exp_annotations: {summary: "Source icp_new has no failure, age or re-sweep limit: its outage alerts cannot fire"}
 
   # Closing: compared with the exported threshold; strictly more days back
   - interval: 1m
@@ -56,6 +99,8 @@ tests:
         values: '20x10'
       - series: 'oss911_threshold{job="oss911_monitor",instance="m",signal="agent_missing_consecutive"}'
         values: '3x10'
+      - series: 'oss911_threshold{job="oss911_monitor",instance="m",signal="resweep_failed_nights"}'
+        values: '2x10'
     alert_rule_test:
       - eval_time: 4m
         alertname: OSS911ThresholdMissing

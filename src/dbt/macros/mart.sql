@@ -38,34 +38,32 @@
 
 
 {#- The days of days_relation (a CTE with date_key) whose source data is final; see the header. source_id: the
-    source whose re-sweep decides it; its contract gives the time zone, var resweep_from its first re-sweep day. -#}
+    source whose re-sweep decides it; its contract gives the time zone, var resweep_from its first re-sweep day and
+    var resweep_core_model the model its re-swept batches must reach (both from contracts/resweep.yml through the
+    DAG manifest). Whether a source day's re-sweep has reached core is asked of meta.resweep_open_days (change 0021):
+    the nightly re-sweep and the monitoring call the same function with the same model, so the day the closing waits
+    for is the day the re-sweep sweeps and the alert names (DD-103). Pending and owed days both hold the closing. -#}
 {% macro mart_final_days(source_id, days_relation) -%}
 {%- set first_day = (var('resweep_from', {}) or {}).get(source_id) -%}
+{%- set core_model = (var('resweep_core_model', {}) or {}).get(source_id) -%}
 {%- if execute and not (first_day is string and modules.re.fullmatch('[0-9]{4}-[0-9]{2}-[0-9]{2}', first_day)) -%}
     {{ exceptions.raise_compiler_error("closing needs var resweep_from." ~ source_id ~ ": the source's first re-sweep day "
        ~ "(YYYY-MM-DD, contracts/resweep.yml; publish_marts_nightly passes it from the DAG manifest), got "
        ~ first_day) }}
 {%- endif -%}
+{%- if execute and not (core_model is string and modules.re.fullmatch('[a-z][a-z0-9_]*', core_model)) -%}
+    {{ exceptions.raise_compiler_error("closing needs var resweep_core_model." ~ source_id ~ ": the model its re-swept "
+       ~ "batches must reach (contracts/resweep.yml core_model; publish_marts_nightly passes it from the DAG manifest), "
+       ~ "got " ~ core_model) }}
+{%- endif -%}
     with tz as (
         select definition #>> '{window,source_timezone}' as src_tz
           from meta.source_contract where source_id = '{{ source_id }}'
     ),
-    sweep_runs as (           -- one re-sweep run covers one source day; its last batch ends at day + 1, 00:00
-        select b.run_id,
-               (max(b.window_to)::timestamp - interval '1 day')::date                   as source_day,
-               bool_and(exists (select 1 from meta.staging_batch_state s
-                                 where s.model = 'fact_call_leg' and s.run_id = b.run_id
-                                   and s.batch_seq = b.batch_seq)
-                        or exists (select 1 from meta.quarantine_batch q
-                                    where q.run_id = b.run_id and q.batch_seq = b.batch_seq
-                                      and q.state = 'discarded'))                     as in_core
-          from meta.ingest_batch b
-          join meta.run_log r on r.run_id = b.run_id and r.outcome = 'success'
-         where b.source_id = '{{ source_id }}' and b.mode = 'resweep'
-         group by b.run_id
-    ),
-    swept as (
-        select distinct source_day from sweep_runs where in_core
+    unswept as (              -- pending or owed, from the first re-sweep day to the day after the last report day:
+        select o.source_day   -- a report day's source days lie within a day of it, whatever the two time zones
+          from tz, meta.resweep_open_days('{{ source_id }}', '{{ core_model }}', date '{{ first_day }}',
+                   (select to_date(max(d.date_key)::text, 'YYYYMMDD') + 1 from {{ days_relation }} d)) o
     )
     select o.date_key
       from {{ days_relation }} o, tz
@@ -79,7 +77,7 @@
                       at time zone tz.src_tz)::date,
                     interval '1 day') sd
           where sd::date >= date '{{ first_day }}'
-            and sd::date not in (select source_day from swept))
+            and sd::date in (select source_day from unswept))
 {%- endmacro %}
 
 

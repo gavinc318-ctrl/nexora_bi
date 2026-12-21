@@ -223,12 +223,35 @@ class DigestTest(unittest.TestCase):
         self.assertIn("Sign-in interval reconciliation (maintenance_checks): pass", body)
         self.assertIn("  maintenance_checks: stale", body)
 
+    def test_disabled_sources_and_owed_resweeps(self):
+        """DD-103: a disabled source and owed re-sweeps page nobody, so the digest says them every day"""
+        off_since = END - 2.5 * 86400
+        inst = {
+            "oss911_source_enabled == 0": [({"source_id": "icp_cdr_voice"}, 0.0), ({"source_id": "icp_reference"}, 0.0)],
+            "oss911_source_disabled_since_timestamp_seconds": [({"source_id": "icp_cdr_voice"}, off_since)],
+            "oss911_resweep_missing_days > 0": [({"source_id": "icp_cdr_voice"}, 3.0)],
+            "oss911_resweep_owed_days": [({"source_id": "icp_cdr_voice"}, 2.0)],
+            "oss911_resweep_first_missing_day": [({"source_id": "icp_cdr_voice"}, 20261120.0)],
+            "oss911_resweep_nightly_limit": [({"source_id": "icp_cdr_voice"}, 7.0)],
+        }
+        prom = FakePrometheus(instant=inst, served=("checks", "clarification", "agents", "enabled", "resweep"))
+        body = self.build(prom)["body"]
+        self.assertIn("Source icp_cdr_voice: DISABLED for 2.5 days (since 2026-11-21 12:00, M-01)", body)
+        self.assertIn("Source icp_reference: DISABLED (by a release", body)
+        self.assertIn("Re-sweep icp_cdr_voice: 3 day(s) not in core from 20261120 (2 owed, swept by the next nights "
+                      "at most 7 a night; 1 pending", body)
+        quiet = self.build(FakePrometheus(served=("checks", "clarification", "agents", "enabled", "resweep")))["body"]
+        self.assertIn("All sources enabled", quiet)
+        self.assertIn("Re-sweeps: nothing owed", quiet)
+
     def test_no_exporter_data_is_no_good_news(self):
         body = self.build(FakePrometheus(served=()))["body"]
         self.assertNotIn("All normal", body)
         self.assertNotIn("no open item", body)
         self.assertNotIn("Removed agents not returned: none", body)
-        self.assertEqual(body.count("NO DATA"), 4)
+        self.assertNotIn("All sources enabled", body)
+        self.assertNotIn("nothing owed", body)
+        self.assertEqual(body.count("NO DATA"), 6)
 
     def test_a_failed_section_marks_the_digest_incomplete(self):
         msg = self.build(FakePrometheus(fail=('ALERTS{alertstate="firing",severity!="heartbeat"}',)))

@@ -17,13 +17,19 @@ Modes (DD-89):
   incremental  start = watermark - lookback, end = now in the source's time zone; the watermark moves forward
                after each batch. The first run of a source has no watermark; it needs --start-at, given once
   backfill     explicit window; batches are marked backfill; the watermark is not touched
-  resweep      the daily re-sweep (LD-01 4.4) of one day, given by the DAG from its logical date (--day): that whole
-               day in the source's time zone, extended back by the effective lookback (the lookback is resolved
-               here, from the contract and the hot-tuned value, so the DAG passes only the day -- DD-89 note). Like a
-               backfill it leaves the watermark untouched; its batches are marked resweep (0005); never from "now",
-               so a retry sweeps the same day and a missed day is swept when the DAG catches up. It catches calls
-               longer than the lookback, which incremental runs never see end. After it, the calls in the window
-               still without a final leg are reported, received and usable (OBSERVE_AFTER_RESWEEP)
+  resweep      the re-sweep (LD-01 4.4) of one day (--day): that whole day in the source's time zone, extended back
+               by the effective lookback (the lookback is resolved here, from the contract and the hot-tuned value --
+               DD-89 note). Like a backfill it leaves the watermark untouched; its batches are marked resweep (0005)
+               and its run_log row carries the day (resweep_day, 0021); never from "now". It catches calls longer
+               than the lookback, which incremental runs never see end. After it, the calls in the window still
+               without a final leg are reported, received and usable (OBSERVE_AFTER_RESWEEP)
+  resweep, owed  the nightly re-sweep (DD-103, run_owed): the source days owed since the first re-sweep day --
+               never swept successfully, by meta.resweep_open_days, the definition the closing and the monitoring
+               use too -- earliest first, at most the nightly limit, each as a run of its own as above. A night that
+               fails, a stopped machine, a disabled source: what they leave owed is swept on a later night by itself
+
+A disabled source (meta.source_contract.enabled false) is not run: exit code 3, which the DAGs mark "skipped" --
+neither success nor failure (DD-103 item two). Nothing is written.
 
 Termination: SIGTERM (Airflow's execution timeout, or a task stopped by hand) is turned into an exception, so the
 current batch is rolled back and the run ends like any failed run -- run_log written, exit code 1 -- instead of
@@ -37,7 +43,7 @@ import signal
 import sys
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .cdr import check_cdr, open_calls
@@ -61,6 +67,7 @@ SNAPSHOT_SOURCES = {"icp_reference"}
 OBSERVATION_SOURCES = {"icp_agent_session", "icp_agent_day"}
 
 EXIT_OK, EXIT_FAILED = 0, 1
+EXIT_DISABLED = 3           # the source is disabled: nothing done; the DAGs mark the task skipped (DD-103)
 
 
 class RunFailed(Exception):
@@ -147,7 +154,7 @@ class Runner:
             definition, version, enabled, overrides, self.inherited_auth = contract
             if not enabled:
                 self.say(f"source {self.source_id} is disabled (meta.source_contract.enabled); nothing done")
-                return EXIT_OK
+                return EXIT_DISABLED
 
             got = conn.execute("SELECT pg_try_advisory_lock(hashtextextended(%s, 0))",
                                (lock_key(self.source_id),)).fetchone()[0]
@@ -336,11 +343,12 @@ class Runner:
     def _run_log(self, conn, version: int, outcome: str, message: str | None) -> None:
         conn.execute(
             """INSERT INTO meta.run_log (run_id, source_id, contract_version, started_at, finished_at,
-                                         watermark_from, watermark_to, row_count, outcome, message)
-               VALUES (%s, %s, %s, coalesce(%s, now()), clock_timestamp(), %s, %s, %s, %s, %s)""",
+                                         watermark_from, watermark_to, row_count, outcome, message, resweep_day)
+               VALUES (%s, %s, %s, coalesce(%s, now()), clock_timestamp(), %s, %s, %s, %s, %s, %s)""",
             (self.run_id, self.source_id, version, self.started_at,
-             self.wm_from if self.mode == "incremental" else fmt(self.window[0]),
-             self.wm_to, self.rows_received, outcome, message))
+             self.wm_from if self.mode == "incremental" else (fmt(self.window[0]) if self.window else None),
+             self.wm_to, self.rows_received, outcome, message,
+             self.resweep_day.date() if self.mode == "resweep" and self.resweep_day else None))
         conn.commit()
 
 
@@ -458,3 +466,55 @@ class BatchWriter:
                   SET watermark_value = GREATEST(meta.watermark_state.watermark_value, EXCLUDED.watermark_value),
                       last_success_at = now(), updated_at = now()""",
             (self.source_id, value, self.definition["watermark"]["type"]))
+
+
+def run_owed(source_id: str, first_day: date, core_model: str, limit: int, out=sys.stdout) -> int:
+    """The nightly re-sweep (DD-103): sweep the owed source days, earliest first, at most `limit`, one run each.
+
+    Owed is decided by meta.resweep_open_days (change 0021) -- the closing and the monitoring call the same function
+    with the same core model, so the three never disagree about which day is missing. Pending days (swept, a batch
+    still on its way to core or waiting in quarantine) are not swept again. Up to yesterday in the source's time
+    zone: a re-sweep covers a whole past day. The first failed day ends the night with exit code 1 (Airflow retries;
+    the retry asks again what is owed, so the days already swept are not repeated); later days wait for the next
+    night, which is what the limit would do anyway."""
+    import psycopg
+
+    def say(text: str) -> None:
+        print(text, file=out, flush=True)
+
+    settings = db_settings()
+    try:
+        conn = psycopg.connect(**settings.connect_kwargs())
+    except psycopg.Error as exc:
+        raise RunFailed(f"cannot connect to the database: {exc}") from None
+    with conn:
+        row = conn.execute("SELECT enabled, definition #>> '{window,source_timezone}' FROM meta.source_contract "
+                           "WHERE source_id = %s", (source_id,)).fetchone()
+        if row is None:
+            raise ConfigError(f"source {source_id} has no contract in meta.source_contract")
+        enabled, tzname = row
+        if not enabled:
+            say(f"source {source_id} is disabled (meta.source_contract.enabled); nothing swept -- the days stay "
+                "owed and are swept on the first night after it is enabled again")
+            return EXIT_DISABLED
+        try:
+            tz = ZoneInfo(tzname or "")
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ConfigError(f"contract {source_id}: window.source_timezone missing or unknown") from None
+        last = datetime.now(tz).date() - timedelta(days=1)
+        open_days = conn.execute(
+            "SELECT source_day, state, failed_nights FROM meta.resweep_open_days(%s, %s, %s, %s)",
+            (source_id, core_model, first_day, last)).fetchall()
+    owed = [d for d, state, _ in open_days if state == "owed"]
+    pending = [d for d, state, _ in open_days if state == "pending"]
+    todo = owed[:limit]
+    say(f"{source_id}: re-sweep owed {len(owed)} day(s), pending {len(pending)} (from {first_day} to {last}, "
+        f"core model {core_model}); sweeping {len(todo)} tonight (limit {limit})"
+        + (f": {todo[0]} .. {todo[-1]}" if todo else ""))
+    if len(owed) > limit:
+        say(f"  {len(owed) - limit} owed day(s) left for later nights, from {owed[limit]}")
+    for day in todo:
+        code = Runner(source_id, "resweep", None, None, out, resweep_day=datetime(day.year, day.month, day.day)).run()
+        if code != EXIT_OK:          # disabled in the meantime: stop, the rest stays owed
+            return code
+    return EXIT_OK

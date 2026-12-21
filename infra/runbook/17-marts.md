@@ -80,8 +80,8 @@ af dags trigger publish_marts_nightly           # 第一次：把回扫已完成
 | 46 | 12 条 `updated`（M-C01–07、M-C09–13 加了 mart 映射）；implemented 列出这 12 条 |
 | 第一次 nightly | 成功；封账到「第一个回扫还没完成的日子」的前一天 |
 
-如果回扫这几天的失败还没补跑（troubleshooting「`resweep_icp_cdr_voice` 每天都失败」一节的 `tasks clear`），nightly 只会封到失败的第一天之前，
-这是对的；补跑成功后的下一次 nightly 接着封。
+如果回扫这几天的失败还没补跑，nightly 只会封到失败的第一天之前，这是对的；补跑成功后的下一次 nightly 接着封。
+2026-12-21 起（DD-103）回扫每晚自己补欠账，不再需要 troubleshooting 那一节的 `tasks clear`。
 
 ## 核验
 

@@ -128,10 +128,14 @@ with DAG(dag_id="publish_marts_intraday", description="Provisional mart rows of 
 with DAG(dag_id="publish_marts_nightly", description="Close the final days of mart, correct the last 7 closed days",
          schedule="0 4 * * *", start_date=datetime(2026, 10, 1, tzinfo=UTC), catchup=False, max_active_runs=1,
          default_args=DEFAULT_ARGS, tags=["publish"]) as publish_marts_nightly:
-    # Closing needs each source's first re-sweep day (contracts/resweep.yml, carried by the manifest): source days
-    # before it are history, from it on each must have been re-swept (macros/mart.sql, mart_final_days)
+    # Closing needs each source's first re-sweep day and core model (contracts/resweep.yml, carried by the manifest):
+    # source days before it are history, from it on each must have been re-swept (macros/mart.sql, mart_final_days,
+    # which asks meta.resweep_open_days -- the same function as the nightly re-sweep and the monitoring, DD-103)
     _nightly_vars = {"mart_kind": "nightly",
-                     "resweep_from": {s["source_id"]: s["resweep_from"] for s in _sources if s.get("resweep_from")}}
+                     "resweep_from": {s["source_id"]: s["resweep_from"] for s in _sources if s.get("resweep_from")},
+                     # the model a re-swept day must reach: the same value the nightly re-sweep and the monitoring use
+                     "resweep_core_model": {s["source_id"]: s["resweep_core_model"] for s in _sources
+                                            if s.get("resweep_from")}}
     _task("publish", f"build --select fact_call mart --vars {shlex.quote(json.dumps(_nightly_vars))}")
 
 # After the nightly publication

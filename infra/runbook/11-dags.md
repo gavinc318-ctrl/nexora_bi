@@ -10,10 +10,13 @@
 | DAG | 何时 | 做什么 |
 | --- | --- | --- |
 | `ingest_icp_cdr_voice` | 每 5 分钟（契约 `window.schedule`） | `oss911-ingest run --source icp_cdr_voice`——第 10 步手工跑的那条 |
-| `resweep_icp_cdr_voice` | 每天 02:00（源端时区，ICP 为 UTC） | `… --mode resweep --day <前一天>`：那一整天再往前多一个回看长度，补长于回看的通话（LD-01 4.4）；不动水位；跑完报告两个数——没收到末腿的、没有**可用**末腿的（末腿在待处理或已丢弃批次里不算），记在 run_log 的 message 里 |
+| `resweep_icp_cdr_voice` | 每天 02:00（源端时区，ICP 为 UTC） | `… --mode resweep --owed …`（DD-103，2026-12-21 起；原为 `--day <前一天>`）：补扫所有欠着的源端日，每一天都是那一整天再往前多一个回看长度，补长于回看的通话（LD-01 4.4）；不动水位；跑完报告两个数——没收到末腿的、没有**可用**末腿的（末腿在待处理或已丢弃批次里不算），记在 run_log 的 message 里 |
 
-回扫的那一天来自这次运行的**逻辑日期**，不来自「现在」：失败重试扫的还是同一天；DAG 开着补跑（catchup），停了几天再开，
-漏掉的每一天按顺序补上。从哪一天开始补，写在 `contracts/resweep.yml`——**首次上线时由人填**；没填的源没有回扫 DAG。
+**【2026-12-21 起，DD-103 · runbook 29】回扫按「补欠账」运行**：每晚由接入程序问数据库（`meta.resweep_open_days`，封账与监控
+用的同一个函数）哪些源端日的回扫还没进 core，最早的先扫，每晚至多 `nightly_limit` 日（`contracts/resweep.yml`，首版 7）。
+失败的一晚、停机、停用欠下的日子，此后夜里自动补齐，**不再需要 `tasks clear`**；DAG 也不再补跑（catchup=False）。
+从哪一天开始算欠账，写在 `contracts/resweep.yml`——**首次上线时由人填**；没填的源没有回扫 DAG。
+（此前：回扫的那一天来自运行的逻辑日期，DAG 开着 catchup；重试耗尽的一天从此无人再扫，见 troubleshooting。）
 
 两个 DAG 走同一个 pool，不会同时下载。**顺序上 45-contracts 在前、50-dags 在后**：没有清单，DAG 文件报导入错误。
 
@@ -32,7 +35,8 @@
 
 ### 三、任务的几个固定设置
 
-`skip_on_exit_code=None`（否则退出码 99 会被当成「跳过」）；重试 2 次、间隔 2 分钟，不分退出码；30 分钟超时——
+`skip_on_exit_code=3`——接入程序见源已停用即以 3 退出，任务记为「跳过」，不是成功也不是失败（DD-103，2026-12-21 起；
+此前为 `None`，停用时以 0 退出、记为成功）。不用 BashOperator 默认的 99，否则意外的 99 会被悄悄当成跳过；重试 2 次、间隔 2 分钟，不分退出码；30 分钟超时——
 超时时 Airflow 发 SIGTERM，接入程序回滚正在下载的那一批、写 run_log、以 1 退出，已提交的批不受影响；
 同一源同一时刻只跑一个；**不补跑**（catchup=False）——停了一天再开，下一次运行自己从水位追到现在（第 10 步
 见过：三天的缺口切成 4 批）。任务的环境变量只给 `PATH` 与 `LANG`：Airflow 进程的环境里有元数据库的连接串，
@@ -47,11 +51,14 @@ Airflow 新建的 DAG 默认暂停，50-dags **重复部署不改变暂停状态
 3. 确认第一个自动任务 `success`，run_log 里它的 `watermark_from` 接着第 1 步的 `watermark_to`
 4. 在 `contracts/resweep.yml` 填上这个源的回扫起始日（通常就是上线那天），重新部署 45 与 50，再开启 `resweep_<源>`
 
-手工触发一次回扫要带逻辑日期，否则没有「哪一天」可扫：
+手工触发一次回扫（2026-12-21 起）：不带日期，扫的是此刻欠着的日子，和夜里那次一样：
 
 ```bash
-af dags trigger resweep_icp_cdr_voice -l 2026-10-27T02:00:00+00:00     # 扫 2026-10-26
+af dags trigger resweep_icp_cdr_voice
 ```
+
+只想重扫某一天（例如已经进了 core、但要再取一遍），在命令行直接跑：
+`sudo -u airflow /opt/oss911/venv-ingest/bin/oss911-ingest run --source icp_cdr_voice --mode resweep --day 2026-10-26`。
 
 **源的启停**是 `meta.source_contract.enabled`（M-01），DAG 的暂停是运维用的，不是第二个开关。
 

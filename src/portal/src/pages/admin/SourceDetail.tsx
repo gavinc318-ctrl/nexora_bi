@@ -235,7 +235,7 @@ function impact(p: Pending, d: Detail, t: T): string[] {
   if (p.kind === 'enabled') {
     return p.to
       ? [t('admin.impact.start', { watermark: d.watermark ?? '—' })]
-      : [t('admin.impact.stop1'), t('admin.impact.stop2'), t('admin.impact.stop3')]
+      : [t('admin.impact.stop1'), t('admin.impact.stop2'), t('admin.impact.stop3'), t('admin.impact.stop4')]
   }
   if (p.kind === 'stray') return [t('admin.impact.stray')]
   const lines = [p.remove

@@ -7,29 +7,32 @@ reading point, with a window in which the two disagree -- and a failed release w
 is scheduled. A missing or unreadable manifest is an import error: nothing is scheduled from a guess.
 
 Per source in the manifest (every source managed in the database, disabled ones too -- start / stop is
-meta.source_contract.enabled; a disabled source's run does nothing and ends with 0):
+meta.source_contract.enabled; a disabled source's run does nothing, exits 3 and the task is marked skipped: neither a
+success that would hide days nor a failure that would page, DD-103 item two):
   ingest_<source>    every <schedule>: oss911-ingest run --source <source>                  (incremental)
-  resweep_<source>   daily at 02:00 in the source's time zone: oss911-ingest run --source <source> --mode resweep
-                     --day <the previous day>. Only for sources with a time window and lookback AND a first day in
-                     contracts/resweep.yml (no date, no re-sweep: the date is decided at go-live). Catches calls
-                     longer than the lookback (LD-01 4.4). The day comes from the run's logical date, never from
-                     "now": a retry sweeps the same day, and catchup=True sweeps the days missed while stopped,
-                     from resweep_from on (DD-89 note)
+  resweep_<source>   nightly at 02:00 in the source's time zone: oss911-ingest run --source <source> --mode resweep
+                     --owed --from <first day> --core-model <model> --limit <n> (DD-103). Only for sources with a time
+                     window and lookback AND a first day in contracts/resweep.yml (no date, no re-sweep: the date is
+                     decided at go-live). Catches calls longer than the lookback (LD-01 4.4). The program sweeps every
+                     source day owed since the first day, earliest first, at most n a night -- the days are not
+                     the DAG's logical dates any more, so a failed night, a stopped machine or a disabled source
+                     leaves days the next night sweeps by itself; nobody clears tasks (DD-103 item one). No catch-up:
+                     one run a night is enough, the program catches up
 Both go through the source's pool, so they never download at the same time; the advisory lock in the program
 covers manual runs outside Airflow.
 
 Rules carried by every task here; the ingestion program and its exit codes depend on them:
-  - skip_on_exit_code=None: BashOperator would otherwise treat exit code 99 as "skipped" (DD-84)
+  - skip_on_exit_code=3, the program's "source disabled" (DD-103); never BashOperator's default 99, which would
+    turn an unexpected exit into a silent skip (DD-84)
   - retries are bounded and the same for every exit code (LD-01 2.5): a failed batch moves no watermark and
     raw de-duplicates, so a retry can at worst repeat work
   - execution_timeout 30 min, a first value: batches commit one by one, so a timeout (SIGTERM, rolled back and
     logged by the program) loses only the batch in progress, and every run makes net progress
   - env is set explicitly, without the Airflow process environment: the worker's environment holds the
     metadata database connection string, and the program reads its own credentials from /etc/oss911
-  - one run at a time per DAG. Incremental: no catch-up -- an incremental run always starts from the watermark, so
-    catching up is the program's job. Re-sweep: catch-up on -- each run is one specific day
-  - a manually triggered re-sweep needs a logical date (af dags trigger resweep_<source> -l <date>T02:00:00+00:00):
-    without one there is no day to sweep
+  - one run at a time per DAG, no catch-up for either: an incremental run starts from the watermark and a re-sweep
+    from what is owed, so catching up is the program's job
+  - a manually triggered re-sweep (af dags trigger resweep_<source>) sweeps what is owed now, like the nightly one
 New DAGs start paused; enabling them is the first-go-live acceptance step (runbook/11), and redeployment never
 changes the pause state.
 """
@@ -50,6 +53,7 @@ INGEST_BIN = "/opt/oss911/venv-ingest/bin/oss911-ingest"
 # source's day, not the reporting day. Its range is one day per run; to be revisited after ICP questions Q19 / Q20
 RESWEEP_SCHEDULE = "0 2 * * *"
 UTC = pendulum.timezone("UTC")
+EXIT_DISABLED = 3        # oss911-ingest: the source is disabled (cli.py)
 
 DEFAULT_ARGS = {
     "owner": "oss911",
@@ -68,7 +72,7 @@ def _dag(dag_id: str, description: str, schedule, tags: list[str], start_date: d
 
 def _task(task_id: str, command: str, pool: str) -> BashOperator:
     return BashOperator(task_id=task_id, bash_command=command, pool=pool,
-                        skip_on_exit_code=None, env=TASK_ENV, append_env=False)
+                        skip_on_exit_code=EXIT_DISABLED, env=TASK_ENV, append_env=False)
 
 
 with open(MANIFEST, encoding="utf-8") as _fh:
@@ -86,12 +90,10 @@ for _s in _sources:
         from airflow.timetables.trigger import CronTriggerTimetable
 
         _tz = pendulum.timezone(_s["timezone"])
-        # The run at 02:00 on day D sweeps day D-1 (ds is D, in the DAG's time zone). The first run is the one on
-        # resweep_from + 1, which sweeps resweep_from itself
-        _first = pendulum.parse(_s["resweep_from"], tz=_tz).add(days=1)
-        with _dag(f"resweep_{_sid}", f"Daily re-sweep of {_sid}: the previous day plus the lookback, "
-                                     f"from {_s['resweep_from']}",
+        with _dag(f"resweep_{_sid}", f"Nightly re-sweep of {_sid}: the owed source days since {_s['resweep_from']}, "
+                                     f"earliest first, at most {_s['resweep_limit']} a night",
                   CronTriggerTimetable(RESWEEP_SCHEDULE, timezone=_tz), ["ingest", "resweep", _sid],
-                  _first, catchup=True) as _d:
-            _task("resweep", f"{INGEST_BIN} run --source {_sid} --mode resweep --day {{{{ macros.ds_add(ds, -1) }}}}", _pool)
+                  datetime(2026, 10, 1, tzinfo=UTC), catchup=False) as _d:
+            _task("resweep", f"{INGEST_BIN} run --source {_sid} --mode resweep --owed --from {_s['resweep_from']} "
+                             f"--core-model {_s['resweep_core_model']} --limit {_s['resweep_limit']}", _pool)
         globals()[_d.dag_id] = _d

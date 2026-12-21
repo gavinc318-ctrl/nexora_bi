@@ -104,7 +104,7 @@ dbt build --select mart --vars '{mart_kind: intraday}'
   cat "$R/infra/files/metric_sync.sql"; } | "${P[@]}" -1 -v pre_production=true -f - | grep -cv unchanged | sed 's/^/metric sync lines: /'
 
 # ---- closing: resweep_from tomorrow makes every past day history; today must still stay open (macros/mart.sql) ----
-nightly="{mart_kind: nightly, resweep_from: {icp_cdr_voice: '$(date -u -d tomorrow +%F)'}}"
+nightly="{mart_kind: nightly, resweep_from: {icp_cdr_voice: '$(date -u -d tomorrow +%F)'}, resweep_core_model: {icp_cdr_voice: fact_call_leg}}"
 dbt build --select fact_call mart --vars "$nightly"
 # A corrected day (close_version 2): one repeat caller of the latest closed day loses its number in core -- an edit of
 # this throwaway database, standing in for late data -- and the next night corrects that day (it looks at the last 7

@@ -588,6 +588,30 @@ SELECT pg_temp.expect_denied($$SELECT meta.ensure_monthly_partitions('meta.check
 SELECT pg_temp.expect_denied($$SELECT meta.drop_expired_check_partitions(90)$$);
 RESET ROLE;
 
+-- ---------- Re-sweeps catch up what is owed (0021, DD-103) ----------
+-- One function judges a source day's re-sweep for the closing (dbt), the nightly re-sweep (ingestion) and the exporter;
+-- the service layer's two paths do not call it. The exporter may read when a source was disabled -- four columns of
+-- M-01's log, not who nor why
+SET ROLE :"transform_user";
+SELECT pg_temp.expect_ok    ($$SELECT * FROM meta.resweep_open_days('icp_cdr_voice', 'fact_call_leg', current_date - 3, current_date)$$);
+RESET ROLE;
+SET ROLE :"ingest_user";
+SELECT pg_temp.expect_ok    ($$SELECT * FROM meta.resweep_open_days('icp_cdr_voice', 'fact_call_leg', current_date - 3, current_date)$$);
+RESET ROLE;
+SET ROLE :"monitor_user";
+SELECT pg_temp.expect_ok    ($$SELECT * FROM meta.resweep_open_days('icp_cdr_voice', 'fact_call_leg', current_date - 3, current_date)$$);
+SELECT pg_temp.expect_ok    ($$SELECT source_id, param_name, new_value, changed_at FROM audit.runtime_param_change_log$$);
+SELECT pg_temp.expect_denied($$SELECT changed_by FROM audit.runtime_param_change_log$$);
+SELECT pg_temp.expect_denied($$SELECT reason FROM audit.runtime_param_change_log$$);
+SELECT pg_temp.expect_denied($$SELECT * FROM audit.access_log$$);
+RESET ROLE;
+SET ROLE :"query_user";
+SELECT pg_temp.expect_denied($$SELECT * FROM meta.resweep_open_days('icp_cdr_voice', 'fact_call_leg', current_date - 3, current_date)$$);
+RESET ROLE;
+SET ROLE :"admin_user";
+SELECT pg_temp.expect_denied($$SELECT * FROM meta.resweep_open_days('icp_cdr_voice', 'fact_call_leg', current_date - 3, current_date)$$);
+RESET ROLE;
+
 -- ---------- Ownership and PUBLIC ----------
 DO $$
 DECLARE bad text;

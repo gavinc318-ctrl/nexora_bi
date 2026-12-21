@@ -5,10 +5,15 @@ them as Prometheus gauges on /metrics. It reports what is, never whether it shou
 compare each value with a threshold the exporter exports too (oss911_threshold), so no business threshold is written
 twice. What it reads:
 
-  sources        meta.run_log          consecutive failed runs, age of the last success, per source of the DAG
+  enabled        source_contract       which sources are enabled now (M-01 changes it at runtime), and since when a
+                                       disabled one is (M-01's change log). Every per-source query below covers the
+                                       enabled sources only: a disabled one raises none of their alerts, the digest
+                                       says how long it has been off (DD-103 item three)
+  sources        meta.run_log          consecutive failed runs, age of the last success, per enabled source of the DAG
                                        manifest (LD-01 chapter 10: source down, watermark stalled)
-  resweep        meta.ingest_batch     source days from the source's first re-sweep day on, due by now, whose
-                                       re-sweep has not reached core -- one missing day holds every later closing
+  resweep        resweep_open_days     source days from the source's first re-sweep day on, due by now, whose
+                                       re-sweep has not reached core -- one missing day holds every later closing;
+                                       of them the owed ones, and the most nights one of them has failed (DD-103)
   closing        mart_day_publication  days between today and the latest closed day, per mart table
   backlog        ingest_batch          processable batches a model has not registered, and the oldest one's age
   quarantine     quarantine_batch      batches waiting for a person
@@ -57,7 +62,7 @@ from .config import ConfigError, monitor_settings
 CACHE_SECONDS = 60
 # Thresholds the queries or the rules need; the rules guard each with absent() as well
 REQUIRED_THRESHOLDS = ("closing_lag_days", "batch_backlog_seconds", "agent_missing_consecutive",
-                       "partition_min_days_ahead", "clarification_oldest_days")
+                       "partition_min_days_ahead", "clarification_oldest_days", "resweep_failed_nights")
 CHECK_STATES = ("normal", "warned", "failed", "error", "skipped", "never_run", "stale", "grace", "disabled")
 
 
@@ -262,9 +267,40 @@ class Context:
     cfg: dict
     manifest: list[dict]
     now: datetime
+    # source_id -> enabled, read from meta.source_contract by q_enabled at the start of each round. Start / stop is
+    # a runtime change (M-01), the manifest only says what it was at the last deployment; until the query has run
+    # (or when it fails) the manifest's value stands in
+    enabled: dict[str, bool] | None = None
 
     def enabled_sources(self) -> list[dict]:
-        return [s for s in self.manifest if s.get("enabled", True)]
+        if self.enabled is None:
+            return [s for s in self.manifest if s.get("enabled", True)]
+        return [s for s in self.manifest if self.enabled.get(s["source_id"], s.get("enabled", True))]
+
+
+def q_enabled(cur, ctx: Context) -> Metrics:
+    """Which sources are enabled now, and since when a disabled one is. A disabled source is a person's decision,
+    logged in M-01: it gets no outage, stall or re-sweep metrics -- so none of those alerts -- and the daily digest
+    says how long it has been off instead (DD-103 item three). When: the latest change to false in M-01's log; a
+    source disabled by a release (enabled: false in its contract) has no such row, and no timestamp is served."""
+    m = Metrics()
+    cur.execute("""
+        select c.source_id, c.enabled,
+               (select max(l.changed_at) from audit.runtime_param_change_log l
+                 where l.source_id = c.source_id and l.param_name = 'enabled' and l.new_value = 'false')
+          from meta.source_contract c
+    """)
+    live = {}
+    for sid, enabled, since in cur.fetchall():
+        live[sid] = bool(enabled)
+        m.add("oss911_source_enabled", "1 when the source is enabled (meta.source_contract.enabled, live)",
+              {"source_id": sid}, bool(enabled))
+        if not enabled and since is not None:
+            m.add("oss911_source_disabled_since_timestamp_seconds",
+                  "When a disabled source was last disabled in M-01 (absent: disabled by a release)",
+                  {"source_id": sid}, since.timestamp())
+    ctx.enabled = live
+    return m
 
 
 def q_sources(cur, ctx: Context) -> Metrics:
@@ -296,45 +332,44 @@ def q_sources(cur, ctx: Context) -> Metrics:
 
 
 def q_resweep(cur, ctx: Context) -> Metrics:
+    """The source days due for re-sweep whose re-sweep has not reached core, by meta.resweep_open_days (change 0021)
+    -- the function the closing and the nightly re-sweep call too, with the core model from the manifest
+    (contracts/resweep.yml), so the alert names exactly the days the closing waits for (DD-103). Due: the day ended
+    resweep_allowed_delay_hours ago. Enabled sources only (q_enabled)."""
     m = Metrics()
     for s in ctx.enabled_sources():
         if not s.get("resweep") or not s.get("resweep_from"):
             continue
         st = source_settings(ctx.cfg, s["source_id"])
-        core_model = (st.get("models") or [None])[-1]
+        # Manifests written before DD-103 have no core model; monitoring.yml's last model of the source stands in
+        core_model = s.get("resweep_core_model") or (st.get("models") or [None])[-1]
         if core_model is None:
-            raise MonitorConfigError(f"sources.{s['source_id']}.models: the core model is needed for re-sweeps")
+            raise MonitorConfigError(f"{s['source_id']}: no core model for its re-sweeps (contracts/resweep.yml)")
         cur.execute("""
-            with runs as (
-                select b.run_id, (max(b.window_to)::timestamp - interval '1 day')::date as source_day,
-                       bool_and(exists (select 1 from meta.staging_batch_state t
-                                         where t.model = %(model)s and t.run_id = b.run_id and t.batch_seq = b.batch_seq)
-                                or exists (select 1 from meta.quarantine_batch q
-                                            where q.run_id = b.run_id and q.batch_seq = b.batch_seq
-                                              and q.state = 'discarded')) as in_core
-                  from meta.ingest_batch b
-                  join meta.run_log r on r.run_id = b.run_id and r.outcome = 'success'
-                 where b.source_id = %(sid)s and b.mode = 'resweep'
-                 group by b.run_id
-            ),
-            due as (
-                select d::date as day
-                  from generate_series(%(first)s::date,
-                                       ((now() at time zone %(tz)s) - %(delay)s * interval '1 hour')::date - 1,
-                                       interval '1 day') d
-            )
-            select count(*), min(day)
-              from due where day not in (select source_day from runs where in_core)
+            select count(*), min(o.source_day), count(*) filter (where o.state = 'owed'),
+                   coalesce(max(o.failed_nights), 0)
+              from meta.resweep_open_days(%(sid)s, %(model)s, %(first)s::date,
+                       ((now() at time zone %(tz)s) - %(delay)s * interval '1 hour')::date - 1) o
         """, {"model": core_model, "sid": s["source_id"], "first": s["resweep_from"], "tz": s.get("timezone") or "UTC",
               "delay": float(st.get("resweep_allowed_delay_hours", 6))})
-        missing, first_missing = cur.fetchone()
+        missing, first_missing, owed, failed_nights = cur.fetchone()
+        lab = {"source_id": s["source_id"]}
         m.add("oss911_resweep_missing_days",
               "Source days due for re-sweep (from the first re-sweep day on) whose re-sweep has not reached core",
-              {"source_id": s["source_id"]}, missing)
+              lab, missing)
+        m.add("oss911_resweep_owed_days",
+              "Of those, the days never swept successfully: the nightly re-sweep sweeps them (the rest are pending)",
+              lab, owed)
+        m.add("oss911_resweep_failed_nights",
+              "The most nights a re-sweep of one such day has failed", lab, failed_nights)
+        if s.get("resweep_limit"):
+            m.add("oss911_resweep_nightly_limit",
+                  "The most source days one night re-sweeps (contracts/resweep.yml nightly_limit)", lab,
+                  s["resweep_limit"])
         if first_missing is not None:
             m.add("oss911_resweep_first_missing_day",
                   "The earliest such day, as YYYYMMDD (absent when none is missing)",
-                  {"source_id": s["source_id"]}, int(first_missing.strftime("%Y%m%d")))
+                  lab, int(first_missing.strftime("%Y%m%d")))
     return m
 
 
@@ -559,7 +594,7 @@ def q_checks(cur, ctx: Context) -> Metrics:
     return m
 
 
-QUERIES = [("sources", q_sources), ("resweep", q_resweep), ("closing", q_closing), ("backlog", q_backlog),
+QUERIES = [("enabled", q_enabled), ("sources", q_sources), ("resweep", q_resweep), ("closing", q_closing), ("backlog", q_backlog),
            ("quarantine", q_quarantine), ("reference", q_reference), ("clarification", q_clarification),
            ("unlinked", q_unlinked), ("agents", q_agents), ("partitions", q_partitions), ("checks", q_checks)]
 
@@ -633,7 +668,6 @@ class Collector:
         errors = {name: 1 for name, _ in QUERIES}
         if self.cfg is not None:
             ctx = Context(self.cfg, self.manifest, datetime.now(timezone.utc))
-            out.extend(thresholds(ctx))
             try:
                 conn = self._connect()
             except Exception as exc:   # noqa: BLE001 -- any failure to connect is the same signal
@@ -660,6 +694,8 @@ class Collector:
                         conn.close()
                     except Exception:   # noqa: BLE001
                         pass
+            # After the queries: a source's thresholds follow the live enabled flags q_enabled has just read
+            out.extend(thresholds(ctx))
         for name, flag in errors.items():
             out.add("oss911_monitor_query_errors",
                     "1 when the query failed in the last refresh: its metrics are left out, never served stale",

@@ -652,7 +652,11 @@ dbt/dbt_core_experimental_parser-2.0.5.tar.gz
   ```
 
   mart 的封账靠回扫判断（runbook 17），回扫补齐之前封账停在第一个没回扫的日子；补跑成功后的下一次 nightly 自动补上
-- **预防** —— 开发机上假接口须常驻（例如 tmux 里开着）；生产没有这个问题，真实 ICP 一直在
+- **预防** —— 开发机上假接口须常驻：`sudo test/fake_icp/install-service.sh` 装成服务 `oss911-fake-icp`（2026-12-21，此前
+  又停过 18 天无人发现）；生产没有这个问题，真实 ICP 一直在
+- **2026-12-21 起（DD-103，runbook 29）不再需要上面的 `tasks clear`**：回扫每晚补齐所有欠着的源端日（每晚至多 7 日），假接口
+  恢复后的第一个夜里自动补上。一晚补不完或某一天连续两晚失败，`OSS911ResweepMissing` / `OSS911ResweepFailing` 告警；
+  想不等到夜里：`af dags trigger resweep_icp_cdr_voice`
 
 ### 现象：nightly 只封账到某一天就不往后封了，回扫那几天都是 `success`
 
