@@ -68,6 +68,7 @@ test/e2e/run.sh                          # 34 passed（原 28 项 + 管理 6 项
 | 现象 | 原因与处置 |
 | --- | --- |
 | 40 停在 `svc_admin: assert oss911 rejected it`，输出 `connected` | 21 还没跑，HBA 里没有 `svc_admin`。跑 21，再跑 40 |
+| 60 停在 `Assert the administration API is for administrators only`，只列出 `adm1|admin|direct|…` 一行 | 首次部署时 HAProxy 要两次健康检查（间隔 5 秒）才把新后端标为可用，此前前端自己回 503 页，探针原先解析不了 HTML 就中止。剧本已改为先等前端转到管理接口再探；旧版剧本遇到时重跑 60 即可 |
 | 60 停在 `svc-admin.env is missing` | 40 没跑，或 inventory 里没有 `svc_admin` 这一行 |
 | 60 取 PyYAML 失败 | 这一步要联网；离网机器上 wheel 目录须随介质带来（runbook 90） |
 | `front` 一项得到 404 或查询接口的错误码 | 21 没跑：HAProxy 还没有 `/v1/admin/` 路由 |

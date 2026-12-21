@@ -63,4 +63,9 @@ for user in spec.get("admin_probe", []):
                 j = json.load(r)
                 print(f"{user}|admin|{where}|{r.status}|{len(j['sources'])}|alerts:{str(j['alerts']['available']).lower()}")
         except urllib.error.HTTPError as e:
-            print(f"{user}|admin|{where}|{e.code}|{json.load(e).get('error')}")
+            # A refusal by HAProxy itself (503 while the backend is down) is HTML, not the API's JSON
+            try:
+                err = json.load(e).get("error")
+            except ValueError:
+                err = "not-json"
+            print(f"{user}|admin|{where}|{e.code}|{err}")

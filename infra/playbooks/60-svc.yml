@@ -378,6 +378,30 @@
           Look at: journalctl -u oss911-admin-svc -n 60
         success_msg: "The administration API answers on {{ svc_admin_base }} and refuses a call without a token (401)"
 
+    # HAProxy marks a backend up only after two passing health checks (5 s apart). On the first deployment the backend
+    # has been down since 21-connection added the route, so for some seconds after the start the front end still
+    # answers 503 by itself; wait for the program's own 401 through it before the per-user checks below
+    - name: Wait for the front end to route /v1/admin/ to the administration API
+      ansible.builtin.uri:
+        url: "{{ portal_origin }}/v1/admin/status"
+        status_code: [401]
+        return_content: true
+      register: _adm_front
+      retries: 15
+      delay: 2
+      until: (_adm_front.json | default({})).error | default('') == 'unauthenticated'
+      failed_when: false
+
+    - name: Assert the front end routes /v1/admin/ to the administration API
+      ansible.builtin.assert:
+        that:
+          - (_adm_front.json | default({})).error | default('') == 'unauthenticated'
+        fail_msg: >-
+          {{ portal_origin }}/v1/admin/status answered {{ _adm_front.status | default('nothing') }}, not the
+          administration API's 401. 503: HAProxy sees the backend down (journalctl -u haproxy); 404 or the query
+          API's answer: 21-connection.yml has not routed /v1/admin/ yet.
+        success_msg: "{{ portal_origin }}/v1/admin/ reaches the administration API"
+
     - name: Read the test users' passwords (development only)
       ansible.builtin.slurp:
         src: "{{ oss911_etc }}/keycloak-test-users.env"
