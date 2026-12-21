@@ -26,8 +26,8 @@ runbook 26、27 已完成。**56-alerting 还没在这台机器上跑过**（没
 ```bash
 sudo -v
 cd ~/src/nexora_bi/infra
-ansible-playbook playbooks/40-schema.yml     -e ansible_connection=local -K   # 结构变更 0020；登录 svc_admin、svc-admin.env、账户 oss911admin
 ansible-playbook playbooks/21-connection.yml -e ansible_connection=local -K   # pgBouncer HBA 列入 svc_admin；HAProxy 加 /v1/admin/ 路由
+ansible-playbook playbooks/40-schema.yml     -e ansible_connection=local -K   # 结构变更 0020；登录 svc_admin、svc-admin.env、账户 oss911admin
 ansible-playbook playbooks/30-python.yml     -e ansible_connection=local -K   # 接入程序 0.5.3（加可热调参数清单 hot_params）
 ansible-playbook playbooks/60-svc.yml        -e ansible_connection=local -K   # venv-svc 补 PyYAML、装 oss911-ingest；起 oss911-admin-svc 并验证
 ansible-playbook playbooks/62-portal.yml     -e ansible_connection=local -K   # 门户：运行状况页、源详情页
@@ -36,14 +36,18 @@ ansible-playbook playbooks/62-portal.yml     -e ansible_connection=local -K   # 
 60 会自动补取锁文件里新加的 PyYAML 轮子（要联网一次）：现在它会逐项核对锁文件里的包在 wheel 目录里有没有，缺哪个就取，
 不再需要记得加 `-e wheelhouse_refresh=true`。
 
+**21 必须在 40 之前**：40 建好登录后要以它的真实身份确认会话池 `oss911` 拒绝它（DD-93），而这条拒绝写在 21 按 inventory
+生成的 HBA 里，不依赖登录是否已存在。先跑 40 就会停在 `svc_admin: assert oss911 rejected it`（`connected`）；
+此时 0020 与登录都已落好，补跑 21 再跑一遍 40 即可，不需要回退。
+
 每个剧本第二遍应为 `changed=0`。
 
 ## 核对
 
 | 剧本 | 应看到 |
 | --- | --- |
-| 40 | 0020 `executed`；`svc_admin: does not exist yet, will be created`，随后经 pgBouncer 以 `oss911admin` 身份登录核对通过 |
 | 21 | HBA 与 haproxy.cfg 各 `changed`，pgBouncer reload、HAProxy reload |
+| 40 | 0020 `executed`；`svc_admin: does not exist yet, will be created`，随后经 pgBouncer 以 `oss911admin` 身份登录核对通过，`svc_admin: rejected on oss911, as it should be` |
 | 60 | `List the lock entries without a wheel` 列出 `PyYAML==6.0.3`，随后取到；`contracts/openapi/admin-v1.json matches the installed program`；`The administration API answers on http://127.0.0.1:8092 ... (401)`；最后一条 `adm1 gets the run status page directly and through the front end; sup1 is refused (admin_only)` |
 | 62 | 新发布目录，门户重启 |
 
@@ -63,6 +67,7 @@ test/e2e/run.sh                          # 34 passed（原 28 项 + 管理 6 项
 
 | 现象 | 原因与处置 |
 | --- | --- |
+| 40 停在 `svc_admin: assert oss911 rejected it`，输出 `connected` | 21 还没跑，HBA 里没有 `svc_admin`。跑 21，再跑 40 |
 | 60 停在 `svc-admin.env is missing` | 40 没跑，或 inventory 里没有 `svc_admin` 这一行 |
 | 60 取 PyYAML 失败 | 这一步要联网；离网机器上 wheel 目录须随介质带来（runbook 90） |
 | `front` 一项得到 404 或查询接口的错误码 | 21 没跑：HAProxy 还没有 `/v1/admin/` 路由 |
