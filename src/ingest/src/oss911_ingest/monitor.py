@@ -364,7 +364,7 @@ def q_resweep(cur, ctx: Context) -> Metrics:
               "The most nights a re-sweep of one such day has failed", lab, failed_nights)
         if s.get("resweep_limit"):
             m.add("oss911_resweep_nightly_limit",
-                  "The most source days one night re-sweeps (contracts/resweep.yml nightly_limit)", lab,
+                  "The most source days one re-sweep run sweeps (contracts/resweep.yml nightly_limit; per run, not per night)", lab,
                   s["resweep_limit"])
         if first_missing is not None:
             m.add("oss911_resweep_first_missing_day",

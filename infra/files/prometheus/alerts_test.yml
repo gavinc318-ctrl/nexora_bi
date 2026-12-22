@@ -30,7 +30,7 @@ tests:
           - exp_labels: {severity: page, job: oss911_monitor, instance: m, source_id: icp_new}
             exp_annotations: {summary: "Source icp_new has no failure, age or re-sweep limit: its outage alerts cannot fire"}
 
-  # Re-sweep (DD-103): owed days within one night's limit do not page -- the next night sweeps them; more than the
+  # Re-sweep (DD-103): owed days within one run's limit do not page -- the next night sweeps them; more than the
   # limit does; so does a day that failed on as many nights as the threshold. A source without a limit trips the guard
   - interval: 1m
     input_series:
@@ -55,7 +55,7 @@ tests:
         alertname: OSS911ResweepMissing
         exp_alerts:
           - exp_labels: {severity: page, job: oss911_monitor, instance: m, source_id: icp_cdr_voice}
-            exp_annotations: {summary: "Source icp_cdr_voice: 8 source day(s) due for re-sweep not in core, more than one night sweeps; closing waits"}
+            exp_annotations: {summary: "Source icp_cdr_voice: 8 source day(s) due for re-sweep not in core, more than one run sweeps; closing waits"}
       - eval_time: 37m
         alertname: OSS911ResweepFailing
         exp_alerts: []

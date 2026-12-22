@@ -21,7 +21,7 @@
             "type": "array"
           },
           "marks": {
-            "description": "Open or coming marks (the list); every mark (one agent)",
+            "description": "Open or coming marks, not cancelled (the list); every mark (one agent)",
             "items": {
               "$ref": "#/components/schemas/Mark"
             },
@@ -101,7 +101,7 @@
             "type": "string"
           },
           "marks": {
-            "description": "Open or coming marks (the list); every mark (one agent)",
+            "description": "Open or coming marks, not cancelled (the list); every mark (one agent)",
             "items": {
               "$ref": "#/components/schemas/Mark"
             },
@@ -637,6 +637,30 @@
           "rows"
         ],
         "title": "BatchRows",
+        "type": "object"
+      },
+      "CancelMarkResponse": {
+        "properties": {
+          "agent_no": {
+            "title": "Agent No",
+            "type": "string"
+          },
+          "cancelled_at": {
+            "format": "date-time",
+            "title": "Cancelled At",
+            "type": "string"
+          },
+          "override_id": {
+            "title": "Override Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "agent_no",
+          "override_id",
+          "cancelled_at"
+        ],
+        "title": "CancelMarkResponse",
         "type": "object"
       },
       "Change": {
@@ -1624,16 +1648,21 @@
       "LabelBody": {
         "additionalProperties": false,
         "properties": {
-          "expected": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LabelShown"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The translation the console showed (null: none); refused (409) if the database holds another"
+          "labels": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LabelInput"
+            },
+            "description": "One or both languages, saved in one transaction: both or neither",
+            "maxProperties": 2,
+            "minProperties": 1,
+            "propertyNames": {
+              "enum": [
+                "ar",
+                "en"
+              ]
+            },
+            "title": "Labels",
+            "type": "object"
           },
           "reason": {
             "description": "Why: required for every change (LD-06 2.3)",
@@ -1647,20 +1676,12 @@
             "maxLength": 1000,
             "title": "Source Text",
             "type": "string"
-          },
-          "text": {
-            "description": "The name in this language",
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Text",
-            "type": "string"
           }
         },
         "required": [
           "reason",
-          "text",
           "source_text",
-          "expected"
+          "labels"
         ],
         "title": "LabelBody",
         "type": "object"
@@ -1823,6 +1844,35 @@
         "title": "LabelEntry",
         "type": "object"
       },
+      "LabelInput": {
+        "additionalProperties": false,
+        "properties": {
+          "expected": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LabelShown"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The translation the console showed (null: none); refused (409) if the database holds another -- also when one was confirmed meanwhile where the page showed none"
+          },
+          "text": {
+            "description": "The name in this language",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "expected"
+        ],
+        "title": "LabelInput",
+        "type": "object"
+      },
       "LabelResponse": {
         "properties": {
           "dimension": {
@@ -1833,9 +1883,12 @@
             "title": "Key",
             "type": "string"
           },
-          "lang": {
-            "title": "Lang",
-            "type": "string"
+          "langs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Langs",
+            "type": "array"
           },
           "state": {
             "title": "State",
@@ -1845,7 +1898,7 @@
         "required": [
           "dimension",
           "key",
-          "lang",
+          "langs",
           "state"
         ],
         "title": "LabelResponse",
@@ -1901,6 +1954,30 @@
       },
       "Mark": {
         "properties": {
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cancelled before it started: it made no version",
+            "title": "Cancelled At"
+          },
+          "cancelled_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled By"
+          },
           "changed_by": {
             "title": "Changed By",
             "type": "string"
@@ -1975,7 +2052,9 @@
           "changed_by",
           "cleared_by",
           "reason",
-          "recorded_at"
+          "recorded_at",
+          "cancelled_at",
+          "cancelled_by"
         ],
         "title": "Mark",
         "type": "object"
@@ -2255,6 +2334,23 @@
           "batches"
         ],
         "title": "QuarantineResponse",
+        "type": "object"
+      },
+      "Reasoned": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "description": "Why: required for every change (LD-06 2.3)",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "Reasoned",
         "type": "object"
       },
       "RefChange": {
@@ -3019,7 +3115,7 @@
   "info": {
     "description": "The administration consoles' access to the database (LD-06). For the admin role only; every request, reads included, is audited; every change needs a reason.",
     "title": "OSS911 BI administration API",
-    "version": "0.8.0"
+    "version": "0.8.1"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3379,6 +3475,150 @@
           }
         },
         "summary": "Mark Add",
+        "tags": [
+          "M-10"
+        ]
+      }
+    },
+    "/v1/admin/agents/{agent_no}/marks/{override_id}/cancel": {
+      "post": {
+        "operationId": "mark_cancel_v1_admin_agents__agent_no__marks__override_id__cancel_post",
+        "parameters": [
+          {
+            "description": "The agent's ID at the source (ICP agentNo)",
+            "in": "path",
+            "name": "agent_no",
+            "required": true,
+            "schema": {
+              "description": "The agent's ID at the source (ICP agentNo)",
+              "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+              "title": "Agent No",
+              "type": "string"
+            }
+          },
+          {
+            "description": "meta.agent_role_override.override_id",
+            "in": "path",
+            "name": "override_id",
+            "required": true,
+            "schema": {
+              "description": "meta.agent_role_override.override_id",
+              "maximum": 9000000000000000000,
+              "minimum": 1,
+              "title": "Override Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reasoned"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelMarkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Mark Cancel",
         "tags": [
           "M-10"
         ]
@@ -4197,11 +4437,9 @@
         "tags": [
           "M-10"
         ]
-      }
-    },
-    "/v1/admin/labels/{dimension}/{key}/{lang}": {
+      },
       "post": {
-        "operationId": "label_set_v1_admin_labels__dimension___key___lang__post",
+        "operationId": "label_set_v1_admin_labels__dimension___key__post",
         "parameters": [
           {
             "description": "The dimension translated: dim_agent, dim_queue",
@@ -4227,19 +4465,6 @@
               "description": "The member's natural key at the source",
               "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
               "title": "Key",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "lang",
-            "required": true,
-            "schema": {
-              "enum": [
-                "ar",
-                "en"
-              ],
-              "title": "Lang",
               "type": "string"
             }
           },

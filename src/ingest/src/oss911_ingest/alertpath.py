@@ -349,7 +349,7 @@ class Digest:
             sid = lab.get("source_id")
             o = owed.get(sid, 0)
             out.append(f"  Re-sweep {sid}: {fmt_num(v)} day(s) not in core from {int(first.get(sid, 0))} "
-                       f"({fmt_num(o)} owed, swept by the next nights at most {fmt_num(limit.get(sid, 0))} a night; "
+                       f"({fmt_num(o)} owed, swept by the next nights at most {fmt_num(limit.get(sid, 0))} per run; "
                        f"{fmt_num(v - o)} pending: swept, a batch on its way or in quarantine)")
         if not missing and self.served("resweep"):
             out.append("  Re-sweeps: nothing owed")

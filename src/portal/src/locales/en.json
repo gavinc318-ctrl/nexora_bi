@@ -414,7 +414,8 @@
       "renamedHint": "Reports show the source's name instead of this translation until it is confirmed again. If it is the same person or queue, confirm the translation (changed or not); if not, give the new one.",
       "confirmedAt": "Confirmed at",
       "effect": "A confirmed translation is shown at once in every report that names this member, closed days included -- a name is not a number. There is no way to remove a translation, only to replace it.",
-      "reasonHint": "Why: the source of the translation (e.g. the MOI naming list), or why it is the same member after the rename"
+      "reasonHint": "Why: the source of the translation (e.g. the MOI naming list), or why it is the same member after the rename",
+      "unclear": "No answer from the service: the change may or may not have been made. What is saved now is shown below; what you typed is kept. Send it again if it is still needed."
     },
     "agents": {
       "title": "Supervisor marks",
@@ -446,7 +447,12 @@
       "span": "Period",
       "requested": "Asked from",
       "versions": "Versions",
-      "fromStart": "since first seen"
+      "fromStart": "since first seen",
+      "cancel": "Cancel the mark",
+      "cancelling": "Cancelling the mark",
+      "cancelled": "cancelled",
+      "cancelEffect": "The mark has not started, so it has made no version of the agent: cancelling it changes nothing that was written. It stays in the history as cancelled, and its time is free for another mark. Once it starts it can only be ended.",
+      "cancelHint": "Why: e.g. entered for the wrong agent or the wrong time"
     }
   }
 }

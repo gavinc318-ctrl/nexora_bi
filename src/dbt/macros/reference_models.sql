@@ -16,6 +16,9 @@
     select o.agent_no as nk, o.valid_from, o.valid_to, o.requested_from, o.changed_by, o.cleared_by, o.role_code
       from meta.agent_role_override o
      where o.site_code = '{{ var("site_code") }}' and o.src_system = 'icp'
+       and o.cancelled_at is null
+    {#- cancelled before it started: it made no version (change 0023). A Jinja comment, not SQL: this text is
+        inlined into one line of the timeline, where "--" would swallow what follows -#}
 {%- endmacro %}
 {% macro agent_src_attrs() -%}{{ return(['name_ar', 'name_en', 'team_code']) }}{%- endmacro %}
 {% macro agent_mark_attrs() -%}{{ return([('role_code', "'call_taker'::text")]) }}{%- endmacro %}

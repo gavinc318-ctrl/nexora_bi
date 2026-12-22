@@ -52,7 +52,7 @@ def build(managed: dict[str, dict], pools: dict[str, str], resweep_from: dict[st
 
     From contracts/resweep.yml: resweep_from, the first day each source is re-swept. A time-window source without a
     date gets no re-sweep DAG yet -- the date is a decision made at go-live, never a default (Gavin, 2026-10-26).
-    core_model, the model a re-swept day's batches must reach, and nightly_limit, the most source days one night
+    core_model, the model a re-swept day's batches must reach, and nightly_limit, the most source days one run
     sweeps (DD-103): required for every source that is re-swept -- the closing, the monitoring and the nightly
     re-sweep take them from here, so all three judge a day by the same model.
     """

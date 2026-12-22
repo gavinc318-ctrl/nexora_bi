@@ -259,9 +259,9 @@ export interface LabelDetail extends LabelEntry {
   history: RefChange[]
 }
 
-/** The languages a translation dialog writes: those typed in that differ from what is held, or that are held but
- *  pending reconfirmation (confirming the same text again against the new source name). An empty field writes
- *  nothing -- there is no way to remove a translation, only to replace it. */
+/** The languages a translation dialog writes, in its one request: those typed in that differ from what is held, or
+ *  that are held but pending reconfirmation (confirming the same text again against the new source name). An empty
+ *  field writes nothing -- there is no way to remove a translation, only to replace it. */
 export function labelsToPost(entry: LabelEntry, typed: Record<LabelLang, string>): LabelLang[] {
   return LABEL_LANGS.filter((lang) => {
     const text = typed[lang].trim()
@@ -280,6 +280,8 @@ export interface Mark {
   cleared_by: string | null
   reason: string
   recorded_at: string
+  cancelled_at: string | null
+  cancelled_by: string | null
 }
 
 export interface AgentRow {

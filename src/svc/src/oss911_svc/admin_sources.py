@@ -37,6 +37,8 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 
+import psycopg
+
 from oss911_ingest.contract import hot_params, validate_overrides
 
 from .errors import ChangedMeanwhile, ParamInvalid, RequestInvalid, SourceUnknown
@@ -263,12 +265,18 @@ def set_param(conn, actor: Actor, source_id: str, name: str, value: str | None, 
     if value is None:
         conn.execute("delete from meta.source_runtime_param where source_id = %s and param_name = %s",
                      (source_id, name))
+    elif held.get(name) is None:
+        # A first value: a plain insert. The M-01 lock above already makes the second of two first writes read the
+        # first's value and be refused; the insert keeps it so without the lock -- a conflict is "changed meanwhile",
+        # never an overwrite (DD-104 note of 2026-12-22, item one)
+        try:
+            with conn.transaction():
+                conn.execute("""insert into meta.source_runtime_param (source_id, param_name, param_value, updated_by)
+                                values (%s, %s, %s, %s)""", (source_id, name, value, actor.subject))
+        except psycopg.errors.UniqueViolation:
+            raise ChangedMeanwhile(f"{source_id}.{name} was given a value meanwhile", current=None) from None
     else:
-        conn.execute(
-            """insert into meta.source_runtime_param (source_id, param_name, param_value, updated_by)
-               values (%s, %s, %s, %s)
-               on conflict (source_id, param_name)
-               do update set param_value = excluded.param_value, updated_by = excluded.updated_by, updated_at = now()""",
-            (source_id, name, value, actor.subject))
+        conn.execute("""update meta.source_runtime_param set param_value = %s, updated_by = %s, updated_at = now()
+                         where source_id = %s and param_name = %s""", (value, actor.subject, source_id, name))
     _log(conn, actor, source_id, name, held.get(name), value, reason)
     return {"source_id": source_id, "param": name, "value": value}

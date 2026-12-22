@@ -107,7 +107,8 @@ groups:
       # One day without its re-sweep in core holds the closing of every later day (NOTES 2026-11-23: source day
       # 11-15, a week unnoticed). Since DD-103 each night sweeps what is owed, so a day missed once is swept the next
       # night by itself: that is in the daily digest, not a page. A page when it will not resolve itself -- more owed
-      # than one night sweeps (a long outage, a source enabled again after weeks), or a day that keeps failing.
+      # than one run sweeps (a long outage, a source enabled again after weeks), or a day that keeps failing. The
+      # limit is per run (retries have it again: up to three times it a night, DD-103 note 2026-12-22).
       # Disabled sources have no re-sweep metrics at all (the exporter's enabled query): no page while off
       - alert: OSS911ResweepMissing
         expr: |
@@ -115,7 +116,7 @@ groups:
         for: 10m
         labels: {severity: page}
         annotations:
-          summary: "Source {{ $labels.source_id }}: {{ $value }} source day(s) due for re-sweep not in core, more than one night sweeps; closing waits"
+          summary: "Source {{ $labels.source_id }}: {{ $value }} source day(s) due for re-sweep not in core, more than one run sweeps; closing waits"
 
       - alert: OSS911ResweepFailing
         expr: |

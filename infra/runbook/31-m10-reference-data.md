@@ -97,3 +97,50 @@ test/e2e/run.sh
 | 「already has mark N over that time」 | 区间与已有标记重叠：先结束那一条，或改起止时间 |
 | 「the end must be after …」 | 结束时间早于起点或早于坐席最新版本之后一秒；按提示的时刻之后 |
 | 译名确认了，报表里还是源端原文 | 查 `select state from meta.label_override where src_natural_key = '<工号>'`：`pending_reconfirm` 说明源端刚改了名，需要再确认；`confirmed` 而仍不显示，看成员接口请求的是不是 `agent_name_ar` / `agent_name_en` |
+
+## 2026-12-22 更正：评审三项与撤销（DD-104 注一、二、八 · DD-103 注）
+
+第 ③ 块部署之后又改了四处，**部署顺序以本节为准**（含上面的内容；上面「执行」一节若还没跑，直接跑这一节）。
+
+| 处 | 内容 |
+| --- | --- |
+| 结构变更 0023 | 主管标记加 `cancelled_at` / `cancelled_by`：**尚未生效的标记可以撤销**，已生效的只能结束。守卫按时钟判断起点是否在将来，撤销之后这条标记什么都不能再改；防重叠约束只算未撤销的，撤销后同一时段可以重新录对的标记。dbt 不读已撤销的标记 |
+| 译名保存 | 一个成员的阿语与英语**一次请求、一个事务**：要么都生效要么都不生效。接口改为 `POST /v1/admin/labels/{dimension}/{key}`，`labels` 里给一到两种语言；原来按语种的接口不再有 |
+| 首次写入 | 「照所见改」在尚无记录时同样成立：首次确认译名只用插入，冲突即 409（原来会被后来者覆盖，审计还记成「空 → 第二个译名」）。M-01 首次热调同样改为只插入（原本有按源的锁，并不会覆盖，见 NOTES）；首次加主管标记本来就是插入并受锁与防重叠约束。三条路径各有两连接并发测试 |
+| 请求结果不明 | 译名对话框在网络中断、没有答复时：重新读取当前状态，保留已填内容，提示「可能已保存也可能没有」，由人决定是否重发 |
+| 回扫措辞 | `nightly_limit` 是**每次运行**的上限，不是一晚的总额度：失败重试两次、各有完整额度，一晚至多 21 日（DD-103 注）。契约注释、runbook 29、日志（`sweeping N in this run (at most 7 per run)`）、每日汇总、告警文字随改；名字不改。runbook 29 末尾加「长期停用在 Alertmanager 设静默」一节 |
+
+管理接口新增：
+
+```
+POST /v1/admin/agents/{agent_no}/marks/{id}/cancel     {reason}；起点已过则 400「can only be ended」
+```
+
+### 执行
+
+```bash
+sudo -v
+cd ~/src/nexora_bi/infra
+ansible-playbook playbooks/40-schema.yml    -e ansible_connection=local -K   # 结构变更 0023；权限核对含 0023 一节
+ansible-playbook playbooks/30-python.yml    -e ansible_connection=local -K   # 接入程序 0.6.2（日志与每日汇总措辞；每日汇总由定时任务调用，不用重启）
+ansible-playbook playbooks/45-contracts.yml -e ansible_connection=local -K   # 新发布目录（dbt 宏、resweep.yml 注释）
+ansible-playbook playbooks/50-dags.yml      -e ansible_connection=local -K   # dbt 不读已撤销的标记；DAG 说明措辞
+ansible-playbook playbooks/55-monitor.yml    -e ansible_connection=local -K   # 导出程序重启（指标说明措辞）
+ansible-playbook playbooks/22-containers.yml -e ansible_connection=local -K  # 告警规则文字（规则本身不变，仍 29 条）
+ansible-playbook playbooks/60-svc.yml       -e ansible_connection=local -K   # 服务层 0.8.1
+ansible-playbook playbooks/62-portal.yml    -e ansible_connection=local -K   # 一次保存两种译名、撤销按钮
+```
+
+**40 在最前**：dbt 宏读 `cancelled_at`，0023 之前跑 50 之后的构建会因为没有这一列而失败。**45 在 50 之前**。
+
+### 核对
+
+| 剧本 | 应看到 |
+| --- | --- |
+| 40 | `0023` executed；`db_roles_check: all checks passed` |
+| 30 | `oss911-ingest 0.6.2` |
+| 55 | 导出程序重启后 `oss911_resweep_nightly_limit` 仍有值 |
+| 22 | 告警规则检查与单元测试通过（promtool） |
+| 60 | 两份 OpenAPI 契约与安装的程序一致 |
+
+然后 `test/e2e/run.sh`，应为 40 项全过。主管标记页：起点在将来的标记旁是「Cancel the mark」，已开始的是「End the mark」。

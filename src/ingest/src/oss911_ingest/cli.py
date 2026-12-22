@@ -86,7 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
                           "--core-model and --limit, which the DAG takes from contracts/resweep.yml via the manifest")
     run.add_argument("--from", dest="first_day", metavar="YYYY-MM-DD", help="with --owed: the first re-sweep day")
     run.add_argument("--core-model", help="with --owed: the model a swept day's batches must reach")
-    run.add_argument("--limit", type=int, help="with --owed: at most this many days tonight")
+    run.add_argument("--limit", type=int, help="with --owed: at most this many days in this run")
     run.add_argument("--window", help="backfill only: <start>/<end>, e.g. 2026-10-14T00:00:00/2026-10-15T00:00:00")
     run.add_argument("--start-at", metavar="TIME",
                      help="incremental, first run of a source only (no watermark yet): where the watermark starts, "
@@ -116,7 +116,7 @@ def build_parser() -> argparse.ArgumentParser:
     man.add_argument("--out", required=True, help="the manifest to write, e.g. /opt/oss911/release/dags.json")
     man.add_argument("--candidate", metavar="DIR", help="a contracts directory (release.yml and the released files)")
     man.add_argument("--resweep", metavar="FILE",
-                     help="contracts/resweep.yml: the first re-sweep day, core model and nightly limit; without it no "
+                     help="contracts/resweep.yml: the first re-sweep day, core model and limit per run; without it no "
                           "source is re-swept")
     return parser
 

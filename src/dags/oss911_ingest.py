@@ -14,7 +14,8 @@ success that would hide days nor a failure that would page, DD-103 item two):
                      --owed --from <first day> --core-model <model> --limit <n> (DD-103). Only for sources with a time
                      window and lookback AND a first day in contracts/resweep.yml (no date, no re-sweep: the date is
                      decided at go-live). Catches calls longer than the lookback (LD-01 4.4). The program sweeps every
-                     source day owed since the first day, earliest first, at most n a night -- the days are not
+                     source day owed since the first day, earliest first, at most n per run (a failed run is
+                     retried twice, each retry with the full n: up to 3n a night) -- the days are not
                      the DAG's logical dates any more, so a failed night, a stopped machine or a disabled source
                      leaves days the next night sweeps by itself; nobody clears tasks (DD-103 item one). No catch-up:
                      one run a night is enough, the program catches up
@@ -91,7 +92,7 @@ for _s in _sources:
 
         _tz = pendulum.timezone(_s["timezone"])
         with _dag(f"resweep_{_sid}", f"Nightly re-sweep of {_sid}: the owed source days since {_s['resweep_from']}, "
-                                     f"earliest first, at most {_s['resweep_limit']} a night",
+                                     f"earliest first, at most {_s['resweep_limit']} per run",
                   CronTriggerTimetable(RESWEEP_SCHEDULE, timezone=_tz), ["ingest", "resweep", _sid],
                   datetime(2026, 10, 1, tzinfo=UTC), catchup=False) as _d:
             _task("resweep", f"{INGEST_BIN} run --source {_sid} --mode resweep --owed --from {_s['resweep_from']} "

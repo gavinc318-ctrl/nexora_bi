@@ -52,14 +52,14 @@ export function Labels() {
     setBusy(true)
     setRefusal(null)
     try {
-      // One request per language, each its own change; a refusal stops the rest and says which one
-      for (const lang of toPost) {
-        const held = current.labels[lang]
-        await api.post(`/admin/labels/${current.dimension}/${encodeURIComponent(current.key)}/${lang}`, {
-          text: typed[lang].trim(), source_text: current.source_text ?? '', reason,
-          expected: held ? { text: held.text, state: held.state } : null,
-        })
-      }
+      // One request for both languages: saved together or not at all (DD-104 note item two)
+      await api.post(`/admin/labels/${current.dimension}/${encodeURIComponent(current.key)}`, {
+        source_text: current.source_text ?? '', reason,
+        labels: Object.fromEntries(toPost.map((lang) => {
+          const held = current.labels[lang]
+          return [lang, { text: typed[lang].trim(), expected: held ? { text: held.text, state: held.state } : null }]
+        })),
+      })
       setCurrent(null)
       void msg.success(t('admin.change.done'))
       load()
@@ -68,8 +68,16 @@ export function Labels() {
         setCurrent(null)
         void msg.warning(t('admin.change.meanwhile'))
         load()
-      } else {
+      } else if (e instanceof ApiError) {
         setRefusal(errorText(e))
+      } else {
+        // No answer: the change may or may not have been made. Read the state again, keep what was typed, and let
+        // the person decide whether to send it again -- what is held now shows in the dialog
+        setRefusal(t('admin.labels.unclear'))
+        api.get<LabelDetail>(`/admin/labels/${current.dimension}/${encodeURIComponent(current.key)}`)
+          .then(setCurrent)
+          .catch(() => undefined)
+        load()
       }
     } finally {
       setBusy(false)

@@ -672,6 +672,32 @@ SELECT pg_temp.expect_denied($$UPDATE meta.quarantine_batch SET state = 'release
 SELECT pg_temp.expect_denied($$UPDATE meta.clarification_queue SET status = 'asked' WHERE false$$);
 RESET ROLE;
 
+-- ---------- change 0023: a supervisor mark not started can be cancelled (M-10, DD-104 note item eight) ----------
+-- Only the administration path, only the two columns, only before the start (by the clock), and nothing after; a
+-- cancelled mark frees its interval
+SET ROLE :"admin_user";
+SELECT pg_temp.expect_ok    ($$INSERT INTO meta.agent_role_override (site_code, src_system, agent_no, role_code, valid_from,
+                                   changed_by, reason) VALUES ('MKK', 'icp', 'zz_check23', 'supervisor', now() + interval '1 day',
+                                   'x', 'coming')$$);
+SELECT pg_temp.expect_error ($$UPDATE meta.agent_role_override SET cancelled_at = now() WHERE agent_no = 'zz_check23'$$,
+                             '%ck_agent_role_override_cancelled%');
+SELECT pg_temp.expect_ok    ($$UPDATE meta.agent_role_override SET cancelled_at = now(), cancelled_by = 'y'
+                                WHERE agent_no = 'zz_check23'$$);
+SELECT pg_temp.expect_error ($$UPDATE meta.agent_role_override SET valid_to = now() + interval '2 days', cleared_by = 'y'
+                                WHERE agent_no = 'zz_check23'$$, '%was cancelled%');
+SELECT pg_temp.expect_ok    ($$INSERT INTO meta.agent_role_override (site_code, src_system, agent_no, role_code, valid_from,
+                                   changed_by, reason) VALUES ('MKK', 'icp', 'zz_check23', 'supervisor', now() + interval '1 day',
+                                   'x', 'the corrected one, same time')$$);
+SELECT pg_temp.expect_error ($$UPDATE meta.agent_role_override SET cancelled_at = now(), cancelled_by = 'y'
+                                WHERE agent_no = 'zz_check5'$$, '%can only be ended%');
+RESET ROLE;
+SET ROLE :"transform_user";
+SELECT pg_temp.expect_denied($$UPDATE meta.agent_role_override SET cancelled_at = now(), cancelled_by = 'y' WHERE false$$);
+RESET ROLE;
+SET ROLE :"query_user";
+SELECT pg_temp.expect_denied($$UPDATE meta.agent_role_override SET cancelled_at = now(), cancelled_by = 'y' WHERE false$$);
+RESET ROLE;
+
 -- ---------- Ownership and PUBLIC ----------
 DO $$
 DECLARE bad text;

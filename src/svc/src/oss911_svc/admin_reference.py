@@ -9,7 +9,8 @@ flag_renamed_labels) and the reports fall back to the source text until someone 
 with the two texts side by side.
   labels()        the members with something to do (pending first, then missing a language), or the confirmed ones
   label()         one member: its translations and the history of its name, source and manual
-  set_label()     confirm a translation -- a new one, a changed one, or the same text again after a rename
+  set_labels()    confirm the translations of one member, one or both languages in one transaction -- new ones,
+                  changed ones, or the same text again after a rename
 
 Supervisor marks (meta.agent_role_override). Every ICP agent is a call_taker unless marked here (AS-36). A mark is
 an interval; it is never deleted, it is ended (DD-94 item sixteen and the note of 2026-10-29). dbt cuts a version of
@@ -20,6 +21,7 @@ before the person confirms; X is computed again here and a different X is refuse
   agent()         one agent: versions, every mark, the history
   add_mark()      mark as supervisor from a time (and, optionally, until one)
   end_mark()      end an open mark, now or at a later time
+  cancel_mark()   take back a mark that has not started: it made no version, so nothing is rewritten (change 0023)
 
 Every write: reason required, "as shown" (409 changed_meanwhile otherwise), one row per changed field in
 audit.reference_data_change_log with who and from where (LD-06 2.2), in the request's transaction.
@@ -145,49 +147,71 @@ def label(conn, dim: str, key: str) -> dict:
     return entry
 
 
-def set_label(conn, actor: Actor, dim: str, key: str, lang: str, text: str, source_text: str,
-              expected: dict | None, reason: str) -> dict:
-    """Confirm `text` as the member's name in `lang`, against the source text the console showed.
+def set_labels(conn, actor: Actor, dim: str, key: str, source_text: str, labels: dict[str, dict],
+               reason: str) -> dict:
+    """Confirm the member's translations -- one or both languages, {lang: {"text", "expected"}} -- against the source
+    text the console showed, in this one transaction: both take effect or neither (DD-104 note item two).
 
-    Refused (409) when the source text or the translation is no longer what the page showed. The source text is
-    read again just before the end of the transaction: a dbt build that renamed the member meanwhile is either seen
-    here (refused) or commits after this -- and its flag_renamed_labels, which compares every confirmed translation
-    with the current version, flags this one then or at the next build."""
+    "As shown" holds when there is nothing yet (DD-104 note item one): a translation the page showed as none is
+    written by a plain insert, and a conflict means someone confirmed one meanwhile -- refused (409), never turned
+    into an overwrite. One held is locked and updated only if it is still what the page showed. The source text is
+    read again just before the end: a dbt build that renamed the member meanwhile is either seen here (refused) or
+    commits after this -- and its flag_renamed_labels, which compares every confirmed translation with the current
+    version, flags these then or at the next build."""
     reason = _reason(reason)
-    text = (text or "").strip()
-    if not text or len(text) > LABEL_MAX:
-        raise RequestInvalid(f"the translation must be 1 to {LABEL_MAX} characters",
-                             problems=[{"field": "text", "problem": "empty or too long"}])
+    if not labels or set(labels) - set(LANGS):
+        raise RequestInvalid(f"give the translation in one or both of {', '.join(LANGS)}")
+    texts = {}
+    for lang, item in labels.items():
+        texts[lang] = (item.get("text") or "").strip()
+        if not texts[lang] or len(texts[lang]) > LABEL_MAX:
+            raise RequestInvalid(f"the {lang} translation must be 1 to {LABEL_MAX} characters",
+                                 problems=[{"field": f"labels.{lang}.text", "problem": "empty or too long"}])
     _, source, site = _member(conn, dim, key)
     if source != source_text:
         raise ChangedMeanwhile(f"the source's name of {dim} {key} is no longer the one shown", current=source)
-    current = _overrides(conn, dim, key, "for update").get((site, key, lang))
-    shown = None if expected is None else (expected.get("text"), expected.get("state"))
-    held = None if current is None else (current["text"], current["state"])
-    if shown != held:
-        raise ChangedMeanwhile(f"the {lang} translation of {dim} {key} changed meanwhile",
-                               current=None if current is None else {"text": current["text"], "state": current["state"]})
-    if current and current["state"] == "confirmed" and current["text"] == text and \
-            current["source_text_at_confirm"] == source:
-        raise RequestInvalid("nothing to change: this translation is confirmed against the current source name")
-    conn.execute(
-        """insert into meta.label_override (site_code, dim_name, src_natural_key, lang, label_text,
-                                            source_label_at_confirm, state, confirmed_by, confirmed_at, flagged_at)
-           values (%s, %s, %s, %s, %s, %s, 'confirmed', %s, now(), null)
-           on conflict (site_code, dim_name, src_natural_key, lang) do update
-              set label_text = excluded.label_text, source_label_at_confirm = excluded.source_label_at_confirm,
-                  state = 'confirmed', confirmed_by = excluded.confirmed_by, confirmed_at = now(), flagged_at = null""",
-        (site, dim, key, lang, text, source, actor.subject))
-    old = current or {}
-    for field, before, after in [("label_text", old.get("text"), text),
-                                 ("source_label_at_confirm", old.get("source_text_at_confirm"), source),
-                                 ("state", old.get("state"), "confirmed")]:
-        if before != after:
-            _log(conn, actor, "meta.label_override", nk(site, dim, key, lang), field, before, after, reason)
+    held_all = _overrides(conn, dim, key, "for update")
+    for lang in sorted(labels):
+        current, expected = held_all.get((site, key, lang)), labels[lang].get("expected")
+        shown = None if expected is None else (expected.get("text"), expected.get("state"))
+        held = None if current is None else (current["text"], current["state"])
+        if shown != held:
+            raise ChangedMeanwhile(f"the {lang} translation of {dim} {key} changed meanwhile", lang=lang,
+                                   current=None if current is None else {"text": current["text"], "state": current["state"]})
+        if current and current["state"] == "confirmed" and current["text"] == texts[lang] and \
+                current["source_text_at_confirm"] == source:
+            raise RequestInvalid(f"nothing to change in {lang}: it is confirmed against the current source name",
+                                 lang=lang)
+    for lang in sorted(labels):
+        current, text = held_all.get((site, key, lang)), texts[lang]
+        if current is None:
+            try:
+                with conn.transaction():
+                    conn.execute(
+                        """insert into meta.label_override (site_code, dim_name, src_natural_key, lang, label_text,
+                                                            source_label_at_confirm, state, confirmed_by, confirmed_at)
+                           values (%s, %s, %s, %s, %s, %s, 'confirmed', %s, now())""",
+                        (site, dim, key, lang, text, source, actor.subject))
+            except psycopg.errors.UniqueViolation:
+                raise ChangedMeanwhile(f"someone confirmed a {lang} translation of {dim} {key} meanwhile", lang=lang,
+                                       current=None) from None
+        else:
+            conn.execute(
+                """update meta.label_override
+                      set label_text = %s, source_label_at_confirm = %s, state = 'confirmed', confirmed_by = %s,
+                          confirmed_at = now(), flagged_at = null
+                    where site_code = %s and dim_name = %s and src_natural_key = %s and lang = %s""",
+                (text, source, actor.subject, site, dim, key, lang))
+        old = current or {}
+        for field, before, after in [("label_text", old.get("text"), text),
+                                     ("source_label_at_confirm", old.get("source_text_at_confirm"), source),
+                                     ("state", old.get("state"), "confirmed")]:
+            if before != after:
+                _log(conn, actor, "meta.label_override", nk(site, dim, key, lang), field, before, after, reason)
     if _member(conn, dim, key)[1] != source:
         raise ChangedMeanwhile(f"the source renamed {dim} {key} while this was being written; nothing was changed",
                                current=_member(conn, dim, key)[1])
-    return {"dimension": dim, "key": key, "lang": lang, "state": "confirmed"}
+    return {"dimension": dim, "key": key, "langs": sorted(labels), "state": "confirmed"}
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -202,11 +226,12 @@ AGENT_SQL = """
 """
 # psycopg cannot load timestamptz infinity: an open end is read as NULL
 MARK_COLS = "override_id, role_code, valid_from, nullif(valid_to, 'infinity'), requested_from, changed_by, cleared_by, " \
-            "reason, recorded_at"
+            "reason, recorded_at, cancelled_at, cancelled_by"
 
 
 def _mark(r) -> dict:
-    return {"override_id": r[0], "role_code": r[1], "valid_from": r[2], "valid_to": r[3], "requested_from": r[4], "changed_by": r[5], "cleared_by": r[6], "reason": r[7], "recorded_at": r[8]}
+    return {"override_id": r[0], "role_code": r[1], "valid_from": r[2], "valid_to": r[3], "requested_from": r[4], "changed_by": r[5], "cleared_by": r[6], "reason": r[7], "recorded_at": r[8],
+            "cancelled_at": r[9], "cancelled_by": r[10]}
 
 
 def _agent_row(r) -> dict:
@@ -219,7 +244,8 @@ def agents(conn) -> list[dict]:
     marks: dict[tuple, list] = {}
     for r in conn.execute(
             f"""select site_code, agent_no, {MARK_COLS} from meta.agent_role_override
-                 where src_system = 'icp' and valid_to > now() order by valid_from""").fetchall():
+                 where src_system = 'icp' and valid_to > now() and cancelled_at is null
+                 order by valid_from""").fetchall():
         marks.setdefault((r[0], r[1]), []).append(_mark(r[2:]))
     out = [{**_agent_row(r), "marks": marks.get((r[5], r[0]), [])} for r in rows]
     out.sort(key=lambda a: (a["role_code"] != "supervisor", not a["marks"], _sort_key(a["agent_no"])))
@@ -285,7 +311,7 @@ def add_mark(conn, actor: Actor, agent_no: str, valid_from: dt.datetime, valid_t
                              problems=[{"field": "valid_to", "problem": "not after the start"}])
     clash = conn.execute(
         """select override_id from meta.agent_role_override
-            where site_code = %s and src_system = 'icp' and agent_no = %s
+            where site_code = %s and src_system = 'icp' and agent_no = %s and cancelled_at is null
               and tstzrange(valid_from, valid_to) && tstzrange(%s, coalesce(%s, 'infinity'::timestamptz))""",
         (a["site_code"], agent_no, effective, valid_to)).fetchone()
     if clash:
@@ -323,6 +349,8 @@ def end_mark(conn, actor: Actor, agent_no: str, override_id: int, valid_to: dt.d
     if row is None:
         raise MarkUnknown(f"agent {agent_no} has no mark {override_id}", agent_no=agent_no, override_id=override_id)
     mark = _mark(row)
+    if mark["cancelled_at"] is not None:
+        raise ChangedMeanwhile(f"mark {override_id} was cancelled", current="cancelled")
     if mark["valid_to"] is not None:
         raise ChangedMeanwhile(f"mark {override_id} was ended meanwhile", current=mark["valid_to"].isoformat())
     now = conn.execute("select now()").fetchone()[0]
@@ -338,3 +366,31 @@ def end_mark(conn, actor: Actor, agent_no: str, override_id: int, valid_to: dt.d
     _log(conn, actor, "meta.agent_role_override", _mark_key(a["site_code"], agent_no, override_id), "valid_to", INFINITY, end.isoformat(),
          reason)
     return {"agent_no": agent_no, "override_id": override_id, "valid_to": end}
+
+
+def cancel_mark(conn, actor: Actor, agent_no: str, override_id: int, reason: str) -> dict:
+    """A mark whose start is still in the future made no version of the agent; cancelling it rewrites nothing. Once
+    started it can only be ended. The database guard decides by the clock (meta.agent_role_override_guard)."""
+    reason = _reason(reason)
+    _serialize(conn, agent_no)
+    a = _agent(conn, agent_no)
+    row = conn.execute(
+        f"""select {MARK_COLS} from meta.agent_role_override
+             where override_id = %s and site_code = %s and src_system = 'icp' and agent_no = %s for update""",
+        (override_id, a["site_code"], agent_no)).fetchone()
+    if row is None:
+        raise MarkUnknown(f"agent {agent_no} has no mark {override_id}", agent_no=agent_no, override_id=override_id)
+    mark = _mark(row)
+    if mark["cancelled_at"] is not None:
+        raise ChangedMeanwhile(f"mark {override_id} was cancelled meanwhile", current="cancelled")
+    try:
+        with conn.transaction():
+            cancelled = conn.execute(
+                """update meta.agent_role_override set cancelled_at = clock_timestamp(), cancelled_by = %s
+                    where override_id = %s returning cancelled_at""", (actor.subject, override_id)).fetchone()[0]
+    except psycopg.errors.RaiseException as exc:
+        raise RequestInvalid(f"refused by the database: {exc.diag.message_primary}",
+                             valid_from=mark["valid_from"].isoformat()) from exc
+    _log(conn, actor, "meta.agent_role_override", _mark_key(a["site_code"], agent_no, override_id), "cancelled_at",
+         None, cancelled.isoformat(), reason)
+    return {"agent_no": agent_no, "override_id": override_id, "cancelled_at": cancelled}

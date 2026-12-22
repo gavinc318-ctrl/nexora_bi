@@ -99,8 +99,13 @@ def _entry(api, adm, key, view="todo"):
 
 
 def _set(api, adm, dim, key, lang, text, source, expected=None, reason="MOI naming list 2026-12"):
-    return api.post(f"/v1/admin/labels/{dim}/{key}/{lang}", headers=adm,
-                    json={"text": text, "source_text": source, "expected": expected, "reason": reason})
+    return _set_many(api, adm, dim, key, source, {lang: (text, expected)}, reason)
+
+
+def _set_many(api, adm, dim, key, source, labels, reason="MOI naming list 2026-12"):
+    return api.post(f"/v1/admin/labels/{dim}/{key}", headers=adm,
+                    json={"source_text": source, "reason": reason,
+                          "labels": {lang: {"text": t, "expected": e} for lang, (t, e) in labels.items()}})
 
 
 # ---------------------------------------------------------------- translations
@@ -136,8 +141,22 @@ def test_translation_as_shown(api, adm, members):
     assert same.status_code == 400                                                                  # nothing to change
     assert _set(api, adm, "dim_agent", "zz901", "en", "Zed", "Zz Agent", reason=" ").status_code == 400
     assert _set(api, adm, "dim_agent", "zz999", "en", "x", "x").json()["error"] == "member_unknown"
-    assert api.post("/v1/admin/labels/dim_site/MKK/en", headers=adm,
-                    json={"text": "x", "source_text": "x", "expected": None, "reason": "x"}).status_code == 400
+    assert api.post("/v1/admin/labels/dim_site/MKK", headers=adm,
+                    json={"labels": {"en": {"text": "x", "expected": None}}, "source_text": "x",
+                          "reason": "x"}).status_code == 400
+    assert _set_many(api, adm, "dim_agent", "zz901", "Zz Agent", {}).status_code == 400              # no language
+
+
+def test_both_languages_or_neither(api, adm, owner, members):
+    """One member's two translations are one change: one refused, neither is written (DD-104 note item two)."""
+    stale = _set_many(api, adm, "dim_agent", "zz901", "Zz Agent",
+                      {"ar": ("زد", None), "en": ("Zed", {"text": "Old", "state": "confirmed"})})
+    assert stale.status_code == 409 and stale.json()["detail"]["lang"] == "en"
+    assert owner.execute("select count(*) from meta.label_override where src_natural_key = 'zz901'").fetchone()[0] == 0
+    both = _set_many(api, adm, "dim_agent", "zz901", "Zz Agent", {"ar": ("زد", None), "en": ("Zed", None)})
+    assert both.status_code == 200 and both.json()["langs"] == ["ar", "en"]
+    assert owner.execute("""select count(*) from audit.reference_data_change_log
+                             where target_table = 'meta.label_override' and target_key like '%|zz901|%'""").fetchone()[0] == 6
 
 
 def test_source_rename_then_reconfirm(api, adm, owner, members):
@@ -274,3 +293,36 @@ def test_no_mark_without_its_audit_row(api, adm, owner, members, monkeypatch):
     assert owner.execute("select count(*) from meta.agent_role_override where agent_no = 'zz901'").fetchone()[0] == 0
     assert owner.execute("""select count(*) from audit.reference_data_change_log
                              where target_table = 'meta.agent_role_override' and target_key like '%|zz901|%'""").fetchone()[0] == 0
+
+
+def test_cancel_a_mark_not_started(api, adm, owner, members):
+    """Cancelled before its start: no version, the row stays, its time is free again; once started, end only."""
+    start = NOW + dt.timedelta(days=1)
+    first = _mark(api, adm, start.isoformat(), start.isoformat()).json()["override_id"]
+    url = f"/v1/admin/agents/zz901/marks/{first}/cancel"
+    assert api.post(url, headers=adm, json={"reason": ""}).status_code == 400
+    r = api.post(url, headers=adm, json={"reason": "entered for the wrong agent"})
+    assert r.status_code == 200, r.text
+    assert owner.execute("select cancelled_by from meta.agent_role_override where override_id = %s",
+                         (first,)).fetchone()[0] == "id-adm1"
+    assert api.post(url, headers=adm, json={"reason": "again"}).status_code == 409
+    assert api.post(f"/v1/admin/agents/zz901/marks/{first}/end", headers=adm,
+                    json={"reason": "x"}).status_code == 409
+    assert _agent(api, adm)["marks"] == []
+    # The same time can take the corrected mark
+    second = _mark(api, adm, start.isoformat(), start.isoformat())
+    assert second.status_code == 200, second.text
+    detail = api.get("/v1/admin/agents/zz901", headers=adm).json()
+    assert {m["override_id"]: bool(m["cancelled_at"]) for m in detail["marks"]} == {first: True,
+                                                                                    second.json()["override_id"]: False}
+    assert ("cancelled_at", None) in {(h["field_name"], h["old_value"]) for h in detail["history"]}
+
+    # A started mark cannot be cancelled -- the guard decides by the clock
+    a = _agent(api, adm)
+    started = owner.execute("""insert into meta.agent_role_override (site_code, src_system, agent_no, role_code,
+                                   valid_from, valid_to, changed_by, reason)
+                               values ('MKK', 'icp', 'zz901', 'supervisor', %s, %s, 'zz-test', 'zz')
+                               returning override_id""",
+                            (dt.datetime.fromisoformat(a["catch_up_from"]), NOW - dt.timedelta(hours=1))).fetchone()[0]
+    refused = api.post(f"/v1/admin/agents/zz901/marks/{started}/cancel", headers=adm, json={"reason": "x"})
+    assert refused.status_code == 400 and "can only be ended" in refused.json()["message"]

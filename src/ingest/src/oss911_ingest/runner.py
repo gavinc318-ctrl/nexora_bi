@@ -25,7 +25,8 @@ Modes (DD-89):
                without a final leg are reported, received and usable (OBSERVE_AFTER_RESWEEP)
   resweep, owed  the nightly re-sweep (DD-103, run_owed): the source days owed since the first re-sweep day --
                never swept successfully, by meta.resweep_open_days, the definition the closing and the monitoring
-               use too -- earliest first, at most the nightly limit, each as a run of its own as above. A night that
+               use too -- earliest first, at most the limit per run (--limit; a retried run has the full limit
+               again, DD-103 note 2026-12-22), each as a run of its own as above. A night that
                fails, a stopped machine, a disabled source: what they leave owed is swept on a later night by itself
 
 A disabled source (meta.source_contract.enabled false) is not run: exit code 3, which the DAGs mark "skipped" --
@@ -510,7 +511,7 @@ def run_owed(source_id: str, first_day: date, core_model: str, limit: int, out=s
     pending = [d for d, state, _ in open_days if state == "pending"]
     todo = owed[:limit]
     say(f"{source_id}: re-sweep owed {len(owed)} day(s), pending {len(pending)} (from {first_day} to {last}, "
-        f"core model {core_model}); sweeping {len(todo)} tonight (limit {limit})"
+        f"core model {core_model}); sweeping {len(todo)} in this run (at most {limit} per run)"
         + (f": {todo[0]} .. {todo[-1]}" if todo else ""))
     if len(owed) > limit:
         say(f"  {len(owed) - limit} owed day(s) left for later nights, from {owed[limit]}")

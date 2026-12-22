@@ -20,11 +20,12 @@ can change a source's run parameters, the quarantine decisions or the reference 
     POST /v1/admin/clarifications/{item_id}/status        M-03 move an item on (reason required)
     GET  /v1/admin/labels                                 M-10 translations to do (renamed first), or confirmed
     GET  /v1/admin/labels/{dimension}/{key}               M-10 one member: translations and name history
-    POST /v1/admin/labels/{dimension}/{key}/{lang}        M-10 confirm a translation (reason required)
+    POST /v1/admin/labels/{dimension}/{key}               M-10 confirm its translations, both in one go (reason)
     GET  /v1/admin/agents                                 M-10 ICP agents, role and supervisor marks
     GET  /v1/admin/agents/{agent_no}                      M-10 one agent: versions, marks, history
     POST /v1/admin/agents/{agent_no}/marks                M-10 mark as supervisor (reason required)
     POST /v1/admin/agents/{agent_no}/marks/{id}/end       M-10 end a mark (reason required)
+    POST /v1/admin/agents/{agent_no}/marks/{id}/cancel    M-10 cancel a mark not started yet (reason required)
 
 Every request: verify the token -> exactly one business role, and it must be admin (admin_only otherwise) -> one
 transaction on the primary: the work, the change log row of a write, and the request's audit.access_log row
@@ -375,12 +376,19 @@ class LabelShown(BaseModel):
     state: Literal["confirmed", "pending_reconfirm"]
 
 
-class LabelBody(Reasoned):
+class LabelInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=1, max_length=admin_reference.LABEL_MAX, description="The name in this language")
+    expected: LabelShown | None = Field(description="The translation the console showed (null: none); refused (409) "
+                                                    "if the database holds another -- also when one was confirmed "
+                                                    "meanwhile where the page showed none")
+
+
+class LabelBody(Reasoned):
     source_text: str = Field(max_length=1000, description="The source's name the console showed; refused (409) if "
                                                           "the source has renamed the member since")
-    expected: LabelShown | None = Field(description="The translation the console showed (null: none); refused (409) "
-                                                    "if the database holds another")
+    labels: dict[Literal["ar", "en"], LabelInput] = Field(
+        min_length=1, max_length=2, description="One or both languages, saved in one transaction: both or neither")
 
 
 class Label(BaseModel):
@@ -426,7 +434,7 @@ class LabelDetail(LabelEntry):
 class LabelResponse(BaseModel):
     dimension: str
     key: str
-    lang: str
+    langs: list[str]
     state: str
 
 
@@ -441,6 +449,8 @@ class Mark(BaseModel):
     cleared_by: str | None
     reason: str
     recorded_at: dt.datetime
+    cancelled_at: dt.datetime | None = Field(description="Cancelled before it started: it made no version")
+    cancelled_by: str | None
 
 
 class AgentRow(BaseModel):
@@ -452,7 +462,7 @@ class AgentRow(BaseModel):
     site_code: str
     catch_up_from: dt.datetime = Field(description="The earliest time a mark can take effect: one second after the "
                                                    "agent's latest version (versions written are not rewritten)")
-    marks: list[Mark] = Field(description="Open or coming marks (the list); every mark (one agent)")
+    marks: list[Mark] = Field(description="Open or coming marks, not cancelled (the list); every mark (one agent)")
 
 
 class AgentsResponse(BaseModel):
@@ -492,6 +502,12 @@ class MarkResponse(BaseModel):
 class EndMarkBody(Reasoned):
     valid_to: AwareDatetime | None = Field(None, description="The end (null: now); not before the start or the "
                                                              "agent's catch-up point")
+
+
+class CancelMarkResponse(BaseModel):
+    agent_no: str
+    override_id: int
+    cancelled_at: dt.datetime
 
 
 class EndMarkResponse(BaseModel):
@@ -733,14 +749,14 @@ def create_app(settings: AdminSettings | None = None, verifier: TokenVerifier | 
         return handle(authorization, f"/v1/admin/labels/{dimension}/{key}",
                       lambda conn, actor: admin_reference.label(conn, dimension, key))
 
-    @app.post("/v1/admin/labels/{dimension}/{key}/{lang}", response_model=LabelResponse, responses=ERROR_RESPONSES,
+    @app.post("/v1/admin/labels/{dimension}/{key}", response_model=LabelResponse, responses=ERROR_RESPONSES,
               tags=["M-10"])
     def label_set(body: LabelBody, dimension: Dimension = DIMENSION, key: str = MEMBER_KEY,
-                  lang: Literal["ar", "en"] = Path(), authorization: str | None = Header(None)):
-        return handle(authorization, f"/v1/admin/labels/{dimension}/{key}/{lang}",
-                      lambda conn, actor: admin_reference.set_label(
-                          conn, actor, dimension, key, lang, body.text, body.source_text,
-                          body.expected.model_dump() if body.expected else None, body.reason), body)
+                  authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/labels/{dimension}/{key}",
+                      lambda conn, actor: admin_reference.set_labels(
+                          conn, actor, dimension, key, body.source_text,
+                          {lang: v.model_dump() for lang, v in body.labels.items()}, body.reason), body)
 
     @app.get("/v1/admin/agents", response_model=AgentsResponse, responses=ERROR_RESPONSES, tags=["M-10"])
     def agent_list(authorization: str | None = Header(None)):
@@ -767,6 +783,14 @@ def create_app(settings: AdminSettings | None = None, verifier: TokenVerifier | 
         return handle(authorization, f"/v1/admin/agents/{agent_no}/marks/{override_id}/end",
                       lambda conn, actor: admin_reference.end_mark(conn, actor, agent_no, override_id, body.valid_to,
                                                                    body.reason), body)
+
+    @app.post("/v1/admin/agents/{agent_no}/marks/{override_id}/cancel", response_model=CancelMarkResponse,
+              responses=ERROR_RESPONSES, tags=["M-10"])
+    def mark_cancel(body: Reasoned, agent_no: str = AGENT_NO, override_id: int = OVERRIDE_ID,
+                    authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/agents/{agent_no}/marks/{override_id}/cancel",
+                      lambda conn, actor: admin_reference.cancel_mark(conn, actor, agent_no, override_id, body.reason),
+                      body)
 
     return app
 

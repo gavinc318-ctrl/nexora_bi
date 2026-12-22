@@ -239,7 +239,7 @@ class DigestTest(unittest.TestCase):
         self.assertIn("Source icp_cdr_voice: DISABLED for 2.5 days (since 2026-11-21 12:00, M-01)", body)
         self.assertIn("Source icp_reference: DISABLED (by a release", body)
         self.assertIn("Re-sweep icp_cdr_voice: 3 day(s) not in core from 20261120 (2 owed, swept by the next nights "
-                      "at most 7 a night; 1 pending", body)
+                      "at most 7 per run; 1 pending", body)
         quiet = self.build(FakePrometheus(served=("checks", "clarification", "agents", "enabled", "resweep")))["body"]
         self.assertIn("All sources enabled", quiet)
         self.assertIn("Re-sweeps: nothing owed", quiet)

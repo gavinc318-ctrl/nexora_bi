@@ -11,10 +11,10 @@
 
 | 处 | 之前 | 现在 |
 | --- | --- | --- |
-| 回扫 DAG | 每天一次，扫逻辑日期的前一天，`catchup=True` | 每晚 02:00 一次，`catchup=False`；接入程序自己问「欠哪些天」，最早的先扫，每晚至多 7 天 |
+| 回扫 DAG | 每天一次，扫逻辑日期的前一天，`catchup=True` | 每晚 02:00 一次，`catchup=False`；接入程序自己问「欠哪些天」，最早的先扫，每次运行至多 7 天（含重试一晚至多 21 天） |
 | 「回扫进了 core」怎么判定 | 封账宏、监控各写一份 SQL | 数据库函数 `meta.resweep_open_days`（结构变更 0021），封账、监控、夜间回扫都调它 |
 | 源已停用时的一次运行 | 以 0 退出，Airflow 记为成功 | 以 3 退出，Airflow 记为**跳过**；什么都不写 |
-| 回扫告警 `OSS911ResweepMissing` | 缺一天就 page | 缺的天数超过一晚的上限才 page；新增 `OSS911ResweepFailing`：某一天连续两晚失败就 page |
+| 回扫告警 `OSS911ResweepMissing` | 缺一天就 page | 缺的天数超过每次运行的上限才 page；新增 `OSS911ResweepFailing`：某一天连续两晚失败就 page |
 | 停用的源 | 监控按部署时的清单判断启停，M-01 停了照样报源中断 | 监控每轮从库里读启停：停用的源不报源中断、水位停滞、缺回扫；每日汇总写「DISABLED for N days」 |
 | M-01 停用确认框 | 「要人到 Airflow 里清任务」 | 「回扫记为跳过，恢复后夜间自动补齐，这些日子补齐前不封账；停用期间不发紧急告警，每日汇总写明停了几天」 |
 
@@ -31,7 +31,7 @@
 `contracts/resweep.yml`：
 - `resweep_from`：从哪一天开始算欠账（原有）
 - `core_model`：回扫批次要进的 core 模型，`icp_cdr_voice: fact_call_leg`（新）。封账、监控、夜间回扫都从发布清单里读这个值，三处判断用的是同一个模型
-- `nightly_limit`：每晚至多补几天，首版 7（新）
+- `nightly_limit`：每次运行至多补几天，首版 7（新）。名字里的 nightly 照旧，含义是每次运行：失败重试两次，每次重试各有完整额度，一晚至多 21 天（DD-103 注 2026-12-22）
 
 `contracts/monitoring.yml` 的 `thresholds.resweep_failed_nights: 2`：某一天的回扫在几个不同的夜里失败过，就 page。
 
@@ -71,7 +71,7 @@ af() { sudo -u airflow bash -c 'set -a; . /etc/oss911/airflow.env; set +a; exec 
 af dags trigger resweep_icp_cdr_voice
 ```
 
-任务日志第一行形如 `icp_cdr_voice: re-sweep owed 0 day(s), pending 0 (from 2026-10-26 to 2026-12-20, core model fact_call_leg); sweeping 0 tonight (limit 7)`。
+任务日志第一行形如 `icp_cdr_voice: re-sweep owed 0 day(s), pending 0 (from 2026-10-26 to 2026-12-20, core model fact_call_leg); sweeping 0 in this run (at most 7 per run)`（2026-12-22 起的措辞；之前为 `sweeping 0 tonight (limit 7)`）。
 开发机上 12-03 至 12-20 的回扫今天已经手工补过，应为 0；若不为 0，它会把欠着的几天扫掉。
 
 ## 停用一个源会怎样（不必在开发机上试）
@@ -79,7 +79,7 @@ af dags trigger resweep_icp_cdr_voice
 1. 停用后的每次增量与回扫：任务日志 `source … is disabled …; nothing done`，任务**黄色的 skipped**，run_log 无新行
 2. 运行状况页与告警：这个源的源中断、水位停滞、缺回扫三类告警不再出现；次日 08:00 的每日汇总第 3a 节写
    `Source icp_cdr_voice: DISABLED for 1.0 days (since …, M-01)`
-3. 恢复启用后的第一个 02:00：回扫日志 `re-sweep owed N day(s) …; sweeping min(N, 7) tonight`；N 大于 7 时
+3. 恢复启用后的第一个 02:00：回扫日志 `re-sweep owed N day(s) …; sweeping min(N, 7) in this run`；N 大于 7 时
    `OSS911ResweepMissing` page，直到补到 7 天以内
 
 ## 出错时
@@ -102,3 +102,19 @@ af dags trigger resweep_icp_cdr_voice
 - 告警规则 promtool：欠 1 天与 7 天不 page、8 天 page；失败两晚 page；缺上限触发守卫
 - 连库（`tools/svc_testdb.sh` 建的库）：夜间回扫以真实路径补扫欠账、停用时退出码 3 且不写 run_log、导出程序以
   `oss911_monitor` 身份跑新查询
+
+## 有计划的长期停用：在 Alertmanager 设静默（DD-103 注 2026-12-22）
+
+停用超过 3 天，`OSS911ClosingBehind`（封账落后，page）照常会响——这是定下的行为：停用是人的决定，但停到报表缺天值得
+再看一眼。**事先知道要停很久**（源端系统迁移、合同暂停）时，由运维在 Alertmanager 为这个告警设静默，到计划恢复的那天为止，
+备注写停用原因与 M-01 里的那条变更：
+
+```bash
+# 开发机上 Alertmanager 在 10.89.10.1:9093；生产按 LD-08 的地址
+amtool --alertmanager.url=http://10.89.10.1:9093 silence add alertname=OSS911ClosingBehind \
+    --duration=14d --author="<你的名字>" --comment="icp_cdr_voice 计划停用至 <日期>：<原因>，M-01 变更 <时间>"
+amtool --alertmanager.url=http://10.89.10.1:9093 silence query            # 核对
+```
+
+`OSS911ClosingBehind` 不带 source_id（按 mart 表看），静默会盖住**所有**源的封账落后：静默期间别的源出问题，
+封账落后不会 page，但源中断、水位停滞、缺回扫这些按源的告警照常会响。静默到期前若已恢复，用 `amtool silence expire <id>` 提前解除。

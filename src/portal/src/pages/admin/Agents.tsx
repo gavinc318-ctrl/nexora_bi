@@ -16,7 +16,8 @@ import type { AgentDetail, AgentRow, Mark } from '../../lib/admin'
 import { formatMoment } from '../../lib/format'
 import { History } from './Labels'
 
-type Dialog = { kind: 'add'; agent: AgentRow } | { kind: 'end'; agent: AgentRow; mark: Mark } | { kind: 'detail'; agent: AgentDetail }
+type Dialog = { kind: 'add'; agent: AgentRow } | { kind: 'end'; agent: AgentRow; mark: Mark }
+  | { kind: 'cancel'; agent: AgentRow; mark: Mark } | { kind: 'detail'; agent: AgentDetail }
 
 const nowInput = () => formatMoment(new Date().toISOString()).replace(' ', 'T')
 
@@ -61,8 +62,10 @@ export function Agents() {
       if (dialog.kind === 'add') {
         await api.post(base, { valid_from: asked, valid_to: until ? saudiInput(until) : null,
                                expected_effective_from: effective, reason })
-      } else {
+      } else if (dialog.kind === 'end') {
         await api.post(`${base}/${dialog.mark.override_id}/end`, { valid_to: until ? saudiInput(until) : null, reason })
+      } else {
+        await api.post(`${base}/${dialog.mark.override_id}/cancel`, { reason })
       }
       setDialog(null)
       void msg.success(t('admin.change.done'))
@@ -82,7 +85,9 @@ export function Agents() {
 
   const moment = (iso: string) => isSentinel(iso) ? t('admin.agents.fromStart') : <Bidi ltr>{formatMoment(iso)}</Bidi>
   const span = (m: Mark) => <Bidi ltr>{formatMoment(m.valid_from)} → {m.valid_to ? formatMoment(m.valid_to) : t('admin.agents.open')}</Bidi>
-  const openMark = (a: AgentRow) => a.marks.find((m) => m.valid_to === null)
+  // A mark not started yet is cancelled (it made no version); one that started is ended (change 0023)
+  const coming = (a: AgentRow) => a.marks.find((m) => new Date(m.valid_from).getTime() > Date.now())
+  const openMark = (a: AgentRow) => a.marks.find((m) => m.valid_to === null && new Date(m.valid_from).getTime() <= Date.now())
 
   return (
     <Flex vertical gap="large" className="admin-agents">
@@ -115,10 +120,12 @@ export function Agents() {
                 : <Typography.Text type="secondary">—</Typography.Text> },
             { title: '', key: 'act', render: (_, a) => {
               const m = openMark(a)
+              const c = coming(a)
               return (
                 <Flex gap="small" wrap>
-                  {m ? <Button size="small" onClick={() => start({ kind: 'end', agent: a, mark: m })}>{t('admin.agents.end')}</Button>
-                     : <Button size="small" onClick={() => start({ kind: 'add', agent: a })}>{t('admin.agents.mark')}</Button>}
+                  {c && <Button size="small" onClick={() => start({ kind: 'cancel', agent: a, mark: c })}>{t('admin.agents.cancel')}</Button>}
+                  {m && <Button size="small" onClick={() => start({ kind: 'end', agent: a, mark: m })}>{t('admin.agents.end')}</Button>}
+                  {!m && !c && <Button size="small" onClick={() => start({ kind: 'add', agent: a })}>{t('admin.agents.mark')}</Button>}
                   <Button size="small" type="link" onClick={() => detail(a)}>{t('admin.quality.history')}</Button>
                 </Flex>
               )
@@ -177,13 +184,22 @@ export function Agents() {
             {refusal && <Alert type="error" showIcon className="admin-refusal" title={refusal} />}
           </Flex>
         )}
+        {dialog?.kind === 'cancel' && (
+          <Flex vertical gap="middle" className="admin-confirm mark-dialog">
+            <Typography.Text>{t('admin.agents.cancelling')}{' '}{span(dialog.mark)}</Typography.Text>
+            <Typography.Paragraph type="secondary">{t('admin.agents.cancelEffect')}</Typography.Paragraph>
+            <Input.TextArea className="admin-reason" rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)}
+                            placeholder={t('admin.agents.cancelHint')} />
+            {refusal && <Alert type="error" showIcon className="admin-refusal" title={refusal} />}
+          </Flex>
+        )}
         {dialog?.kind === 'detail' && (
           <Flex vertical gap="middle" className="agent-detail">
             <Typography.Text strong>{t('admin.agents.marks')}</Typography.Text>
             <Table<Mark> size="small" rowKey="override_id" pagination={false} dataSource={dialog.agent.marks}
                          locale={{ emptyText: t('admin.agents.noMarks') }}
                          columns={[
-                           { title: t('admin.agents.span'), key: 's', render: (_, m) => span(m) },
+                           { title: t('admin.agents.span'), key: 's', render: (_, m) => <>{span(m)}{m.cancelled_at && <Tag className="cell-tag">{t('admin.agents.cancelled')}</Tag>}</> },
                            { title: t('admin.agents.requested'), dataIndex: 'requested_from', render: (v: string | null) => v ? <Bidi ltr>{formatMoment(v)}</Bidi> : '—' },
                            { title: t('admin.change.reason'), dataIndex: 'reason', render: (v: string) => <Bidi>{v}</Bidi> },
                          ]} />

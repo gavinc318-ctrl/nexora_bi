@@ -162,3 +162,9 @@
   summary: Handling quarantined batches and clarification items (M-03, LD-06 3.3) -- the trace fields and release basis on meta.quarantine_batch; meta.quarantine_batch_rows, the administration path's only way into raw, masked by the field visibility matrix; clarification transitions guarded and logged in audit.clarification_change_log; meta.raw_lineage, the core tables each raw table feeds, written by dbt from its graph
   files:
     - changes/0022_quarantine_and_clarification_handling.sql
+
+- id: "0023"
+  run_as: owner
+  summary: A supervisor mark that has not started can be cancelled (M-10, DD-104 note item eight) -- cancelled_at / cancelled_by on meta.agent_role_override, guarded (only before the start, final), the overlap constraint over marks not cancelled; dbt no longer reads cancelled marks
+  files:
+    - changes/0023_agent_role_mark_cancel.sql
