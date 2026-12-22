@@ -18,6 +18,13 @@ can change a source's run parameters, the quarantine decisions or the reference 
     GET  /v1/admin/clarifications                         M-03 the clarification queue, by impact
     GET  /v1/admin/clarifications/{item_id}               M-03 one item and its history
     POST /v1/admin/clarifications/{item_id}/status        M-03 move an item on (reason required)
+    GET  /v1/admin/labels                                 M-10 translations to do (renamed first), or confirmed
+    GET  /v1/admin/labels/{dimension}/{key}               M-10 one member: translations and name history
+    POST /v1/admin/labels/{dimension}/{key}/{lang}        M-10 confirm a translation (reason required)
+    GET  /v1/admin/agents                                 M-10 ICP agents, role and supervisor marks
+    GET  /v1/admin/agents/{agent_no}                      M-10 one agent: versions, marks, history
+    POST /v1/admin/agents/{agent_no}/marks                M-10 mark as supervisor (reason required)
+    POST /v1/admin/agents/{agent_no}/marks/{id}/end       M-10 end a mark (reason required)
 
 Every request: verify the token -> exactly one business role, and it must be admin (admin_only otherwise) -> one
 transaction on the primary: the work, the change log row of a write, and the request's audit.access_log row
@@ -45,9 +52,9 @@ from fastapi import FastAPI, Header, Path, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from . import __version__, admin_quality, admin_sources, audit
+from . import __version__, admin_quality, admin_reference, admin_sources, audit
 from .auth import Identity, Principal, TokenVerifier
 from .config import REPORT_TIMEZONE, AdminSettings
 from .errors import ADMIN_ALL, AdminOnly, ApiError, AuditUnavailable, RequestInvalid
@@ -59,6 +66,10 @@ SOURCE_ID = Path(pattern=r"^[a-z][a-z0-9_]{0,62}$", description="meta.source_con
 RUN_ID = Path(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", description="meta.ingest_batch.run_id")
 BATCH_SEQ = Path(ge=1, le=2_000_000_000, description="meta.ingest_batch.batch_seq")
 ITEM_ID = Path(ge=1, le=9_000_000_000_000_000_000, description="meta.clarification_queue.item_id")
+DIMENSION = Path(description="The dimension translated: " + ", ".join(admin_reference.DIMENSIONS))
+MEMBER_KEY = Path(pattern=r"^[A-Za-z0-9_.:-]{1,64}$", description="The member's natural key at the source")
+AGENT_NO = Path(pattern=r"^[A-Za-z0-9_.:-]{1,64}$", description="The agent's ID at the source (ICP agentNo)")
+OVERRIDE_ID = Path(ge=1, le=9_000_000_000_000_000_000, description="meta.agent_role_override.override_id")
 SOURCE_FILTER = Query(None, pattern=r"^[a-z][a-z0-9_]{0,62}$", description="Only this source")
 
 
@@ -354,6 +365,141 @@ class ItemStatusResponse(BaseModel):
     status: str
 
 
+# ---- M-10
+Dimension = Literal[tuple(admin_reference.DIMENSIONS)]   # type: ignore[valid-type]
+
+
+class LabelShown(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str
+    state: Literal["confirmed", "pending_reconfirm"]
+
+
+class LabelBody(Reasoned):
+    text: str = Field(min_length=1, max_length=admin_reference.LABEL_MAX, description="The name in this language")
+    source_text: str = Field(max_length=1000, description="The source's name the console showed; refused (409) if "
+                                                          "the source has renamed the member since")
+    expected: LabelShown | None = Field(description="The translation the console showed (null: none); refused (409) "
+                                                    "if the database holds another")
+
+
+class Label(BaseModel):
+    text: str
+    source_text_at_confirm: str = Field(description="The source's name when this was confirmed (DD-56)")
+    state: Literal["confirmed", "pending_reconfirm"]
+    confirmed_at: dt.datetime
+    flagged_at: dt.datetime | None = Field(description="When a source rename set it pending_reconfirm")
+
+
+class LabelEntry(BaseModel):
+    dimension: str
+    key: str
+    site_code: str
+    source_text: str | None = Field(description="The source's name now (the member's current version)")
+    status: Literal["pending", "missing", "confirmed"] = Field(
+        description="pending: renamed at the source since a translation was confirmed -- reports show the source "
+                    "text until it is confirmed again; missing: a language has no translation; confirmed: both have")
+    flagged_at: dt.datetime | None
+    labels: dict[str, Label | None]
+
+
+class LabelsResponse(BaseModel):
+    view: Literal["todo", "confirmed"]
+    entries: list[LabelEntry]
+
+
+class RefChange(BaseModel):
+    changed_at: dt.datetime
+    target_table: str
+    field_name: str
+    old_value: str | None
+    new_value: str | None
+    changed_by: str
+    reason: str | None
+    client_kind: str | None
+
+
+class LabelDetail(LabelEntry):
+    history: list[RefChange]
+
+
+class LabelResponse(BaseModel):
+    dimension: str
+    key: str
+    lang: str
+    state: str
+
+
+class Mark(BaseModel):
+    override_id: int
+    role_code: str
+    valid_from: dt.datetime = Field(description="When it took (or takes) effect")
+    valid_to: dt.datetime | None = Field(description="null: open")
+    requested_from: dt.datetime | None = Field(description="The start asked for, when it was before the agent's "
+                                                           "latest version and so could not apply")
+    changed_by: str
+    cleared_by: str | None
+    reason: str
+    recorded_at: dt.datetime
+
+
+class AgentRow(BaseModel):
+    agent_no: str
+    source_name: str | None
+    role_code: str = Field(description="In the agent's current version")
+    team_code: str | None
+    version_from: dt.datetime = Field(description="Start of the current version")
+    site_code: str
+    catch_up_from: dt.datetime = Field(description="The earliest time a mark can take effect: one second after the "
+                                                   "agent's latest version (versions written are not rewritten)")
+    marks: list[Mark] = Field(description="Open or coming marks (the list); every mark (one agent)")
+
+
+class AgentsResponse(BaseModel):
+    agents: list[AgentRow]
+
+
+class AgentVersion(BaseModel):
+    valid_from: dt.datetime
+    valid_to: dt.datetime | None
+    role_code: str
+    source_name: str | None
+    team_code: str | None
+
+
+class AgentDetail(AgentRow):
+    versions: list[AgentVersion]
+    history: list[RefChange]
+
+
+class MarkBody(Reasoned):
+    role: Literal["supervisor"] = Field("supervisor", description="An agent without a mark is a call_taker (AS-36)")
+    valid_from: AwareDatetime = Field(description="The start asked for")
+    valid_to: AwareDatetime | None = Field(None, description="The end, if known (null: open)")
+    expected_effective_from: AwareDatetime = Field(
+        description="When the console said it takes effect: the later of valid_from and catch_up_from; refused "
+                    "(409) if that is another time now")
+
+
+class MarkResponse(BaseModel):
+    agent_no: str
+    override_id: int
+    effective_from: dt.datetime
+    requested_from: dt.datetime | None
+    valid_to: dt.datetime | None
+
+
+class EndMarkBody(Reasoned):
+    valid_to: AwareDatetime | None = Field(None, description="The end (null: now); not before the start or the "
+                                                             "agent's catch-up point")
+
+
+class EndMarkResponse(BaseModel):
+    agent_no: str
+    override_id: int
+    valid_to: dt.datetime
+
+
 class ErrorBody(BaseModel):
     error: Literal[tuple(sorted({e.code for e in ADMIN_ALL} | {"internal_error"}))]   # type: ignore[valid-type]
     message: str
@@ -572,6 +718,55 @@ def create_app(settings: AdminSettings | None = None, verifier: TokenVerifier | 
         return handle(authorization, f"/v1/admin/clarifications/{item_id}/status",
                       lambda conn, actor: admin_quality.set_clarification(conn, actor, item_id, body.status,
                                                                           body.expected, body.reason), body)
+
+    # ------------------------------------------------------------ M-10 reference data
+    @app.get("/v1/admin/labels", response_model=LabelsResponse, responses=ERROR_RESPONSES, tags=["M-10"])
+    def label_list(view: Literal["todo", "confirmed"] = Query("todo"), dimension: Dimension | None = Query(None),
+                   authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/labels?view={view}" + (f"&dimension={dimension}" if dimension else ""),
+                      lambda conn, actor: {"view": view, "entries": admin_reference.labels(conn, view, dimension)},
+                      count=lambda r: len(r["entries"]))
+
+    @app.get("/v1/admin/labels/{dimension}/{key}", response_model=LabelDetail, responses=ERROR_RESPONSES,
+             tags=["M-10"])
+    def label_detail(dimension: Dimension = DIMENSION, key: str = MEMBER_KEY, authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/labels/{dimension}/{key}",
+                      lambda conn, actor: admin_reference.label(conn, dimension, key))
+
+    @app.post("/v1/admin/labels/{dimension}/{key}/{lang}", response_model=LabelResponse, responses=ERROR_RESPONSES,
+              tags=["M-10"])
+    def label_set(body: LabelBody, dimension: Dimension = DIMENSION, key: str = MEMBER_KEY,
+                  lang: Literal["ar", "en"] = Path(), authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/labels/{dimension}/{key}/{lang}",
+                      lambda conn, actor: admin_reference.set_label(
+                          conn, actor, dimension, key, lang, body.text, body.source_text,
+                          body.expected.model_dump() if body.expected else None, body.reason), body)
+
+    @app.get("/v1/admin/agents", response_model=AgentsResponse, responses=ERROR_RESPONSES, tags=["M-10"])
+    def agent_list(authorization: str | None = Header(None)):
+        return handle(authorization, "/v1/admin/agents",
+                      lambda conn, actor: {"agents": admin_reference.agents(conn)}, count=lambda r: len(r["agents"]))
+
+    @app.get("/v1/admin/agents/{agent_no}", response_model=AgentDetail, responses=ERROR_RESPONSES, tags=["M-10"])
+    def agent_detail(agent_no: str = AGENT_NO, authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/agents/{agent_no}",
+                      lambda conn, actor: admin_reference.agent(conn, agent_no))
+
+    @app.post("/v1/admin/agents/{agent_no}/marks", response_model=MarkResponse, responses=ERROR_RESPONSES,
+              tags=["M-10"])
+    def mark_add(body: MarkBody, agent_no: str = AGENT_NO, authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/agents/{agent_no}/marks",
+                      lambda conn, actor: admin_reference.add_mark(conn, actor, agent_no, body.valid_from,
+                                                                   body.valid_to, body.expected_effective_from,
+                                                                   body.reason), body)
+
+    @app.post("/v1/admin/agents/{agent_no}/marks/{override_id}/end", response_model=EndMarkResponse,
+              responses=ERROR_RESPONSES, tags=["M-10"])
+    def mark_end(body: EndMarkBody, agent_no: str = AGENT_NO, override_id: int = OVERRIDE_ID,
+                 authorization: str | None = Header(None)):
+        return handle(authorization, f"/v1/admin/agents/{agent_no}/marks/{override_id}/end",
+                      lambda conn, actor: admin_reference.end_mark(conn, actor, agent_no, override_id, body.valid_to,
+                                                                   body.reason), body)
 
     return app
 

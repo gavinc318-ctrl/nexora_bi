@@ -156,3 +156,55 @@ test('other roles are refused the quarantine rows', async ({ page }) => {
   const r = await page.request.get('/v1/admin/clarifications', { headers: { Authorization: auth } })
   expect(r.status()).toBe(403)
 })
+
+// ---- step 11 block three: M-10. Read only: every dialog is opened and cancelled, never confirmed -- a translation
+// and a mark cannot be removed, only replaced or ended.
+test('translations: the queue, and a dialog that shows the source\'s name before anything is confirmed', async ({ page }) => {
+  await signIn(page, 'adm1')
+  await page.getByRole('link', { name: 'Translations' }).click()
+  await expect(page.getByRole('heading', { name: 'Translations' })).toBeVisible()
+  const table = page.locator('.labels-table')
+  await expect(table).toBeVisible()
+  const buttons = table.getByRole('button', { name: /^(Translate|Reconfirm)$/ })
+  if (!(await buttons.count())) {
+    await page.getByText('Confirmed', { exact: true }).click()
+    await expect(page).toHaveURL(/view=confirmed/)
+    await expect(table).toBeVisible()
+  }
+  if (!(await buttons.count())) test.skip(true, 'no agent or queue in the source here')
+  await buttons.first().click()
+  const dialog = page.locator('.ant-modal')
+  await expect(dialog.locator('.label-dialog')).toContainText('The source\'s name now:')
+  await expect(dialog.locator('.label-dialog')).toContainText('There is no way to remove a translation')
+  await dialog.locator('.label-en input').fill('end-to-end test: never confirmed')
+  await expect(dialog.getByRole('button', { name: 'Confirm' })).toBeDisabled()          // no reason yet
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+})
+
+test('supervisor marks: a start before the agent\'s latest version is shown taking effect later', async ({ page }) => {
+  await signIn(page, 'adm1', '/admin/agents')
+  await expect(page.getByRole('heading', { name: 'Supervisor marks' })).toBeVisible()
+  const mark = page.locator('.agents-table').getByRole('button', { name: 'Mark as supervisor' })
+  await expect(page.locator('.agents-table')).toBeVisible()
+  if (!(await mark.count())) test.skip(true, 'no unmarked agent in the source here')
+  await mark.first().click()
+  const dialog = page.locator('.ant-modal')
+  // Before any version: even an agent's first one, valid from the sentinel 1970-01-01 UTC (DD-94 item five)
+  await dialog.locator('.mark-from').fill('1969-01-01T00:00')
+  await expect(dialog.locator('.mark-effective')).toContainText('Takes effect from')
+  await expect(dialog.locator('.mark-effective')).toContainText('Later than asked')
+  await expect(dialog.getByRole('button', { name: 'Confirm' })).toBeDisabled()          // no reason yet
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+})
+
+test('other roles are refused the reference data', async ({ page }) => {
+  await signIn(page, 'sup1', '/admin/agents')
+  await expect(page.getByText('Only administrators may use the consoles')).toBeVisible()
+  const auth = await bearerOf(page, () => page.reload())
+  for (const path of ['/v1/admin/agents', '/v1/admin/labels']) {
+    const r = await page.request.get(path, { headers: { Authorization: auth } })
+    expect(r.status()).toBe(403)
+  }
+})

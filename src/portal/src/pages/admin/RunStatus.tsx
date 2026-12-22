@@ -62,6 +62,8 @@ export function RunStatus() {
           <Typography.Title level={3} className="admin-title">{t('admin.status.title')}</Typography.Title>
           <Link to="/admin/quarantine">{t('admin.quality.quarantine')}</Link>
           <Link to="/admin/clarifications">{t('admin.quality.clarifications')}</Link>
+          <Link to="/admin/labels">{t('admin.labels.title')}</Link>
+          <Link to="/admin/agents">{t('admin.agents.title')}</Link>
         </Flex>
         <Flex align="center" gap="small">
           <Typography.Text type="secondary">{<>{t('admin.status.asOf')}{' '}<Bidi ltr>{formatMoment(status.generated_at)}</Bidi></>}</Typography.Text>

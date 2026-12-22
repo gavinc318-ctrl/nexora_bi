@@ -59,6 +59,10 @@ ChangedMeanwhile = _error("ChangedMeanwhile", 409, "changed_meanwhile")
 
 BatchUnknown = _error("BatchUnknown", 404, "batch_unknown")             # not a batch registered in quarantine (M-03)
 ItemUnknown = _error("ItemUnknown", 404, "item_unknown")                # no such clarification item (M-03)
+MemberUnknown = _error("MemberUnknown", 404, "member_unknown")          # not a member of the dimension now (M-10)
+AgentUnknown = _error("AgentUnknown", 404, "agent_unknown")             # not an ICP agent now (M-10)
+MarkUnknown = _error("MarkUnknown", 404, "mark_unknown")                # no such role mark of the agent (M-10)
 
 ADMIN_ALL = [RequestInvalid, Unauthenticated, RoleMissing, RoleAmbiguous, AdminOnly, SourceUnknown, ParamInvalid,
-             ChangedMeanwhile, BatchUnknown, ItemUnknown, AuditUnavailable]
+             ChangedMeanwhile, BatchUnknown, ItemUnknown, MemberUnknown, AgentUnknown, MarkUnknown,
+             AuditUnavailable]

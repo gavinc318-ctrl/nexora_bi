@@ -258,7 +258,9 @@
       "at": "When",
       "what": "What",
       "by": "Who",
-      "reason": "Reason"
+      "reason": "Reason",
+      "old": "Before",
+      "new": "After"
     },
     "impact": {
       "start": "From its next run the source reads again from its watermark ({{watermark}}): nothing in between is lost.",
@@ -283,7 +285,10 @@
       "audit_unavailable": "The change could not be recorded, so it was not made",
       "internal_error": "The service had an internal error",
       "batch_unknown": "No such batch in quarantine",
-      "item_unknown": "No such clarification item"
+      "item_unknown": "No such clarification item",
+      "member_unknown": "Not a member of the source now",
+      "agent_unknown": "Not an agent of the source now",
+      "mark_unknown": "No such mark"
     },
     "unit": {
       "d": "d",
@@ -376,6 +381,72 @@
         "answered": "The answer, and what will change by release",
         "closed": "Why it is done (e.g. the release that carried the fix)"
       }
+    },
+    "labels": {
+      "title": "Translations",
+      "note": "The source sends one name per agent and skill queue, in a language it does not state. The Arabic and English names are given here. Reports show a confirmed translation in place of the source's name. When the source renames a member, its translation waits for reconfirmation and reports show the source's name until it is confirmed again: compare the two source names to tell a corrected spelling from a different person or queue.",
+      "todo": "To do",
+      "confirmed": "Confirmed",
+      "none": "Nothing to translate",
+      "dimension": "Kind",
+      "key": "Code",
+      "sourceText": "Source's name now",
+      "status": "State",
+      "dim": {
+        "dim_agent": "Agent",
+        "dim_queue": "Skill queue"
+      },
+      "lang": {
+        "ar": "Arabic",
+        "en": "English"
+      },
+      "st": {
+        "pending": "Renamed at the source",
+        "missing": "Not translated",
+        "confirmed": "Confirmed"
+      },
+      "notUsed": "not used until reconfirmed",
+      "translate": "Translate",
+      "reconfirm": "Reconfirm",
+      "sourceNow": "The source's name now:",
+      "wasThen": "Confirmed when the source said",
+      "isNow": "it now says",
+      "renamedHint": "Reports show the source's name instead of this translation until it is confirmed again. If it is the same person or queue, confirm the translation (changed or not); if not, give the new one.",
+      "confirmedAt": "Confirmed at",
+      "effect": "A confirmed translation is shown at once in every report that names this member, closed days included -- a name is not a number. There is no way to remove a translation, only to replace it.",
+      "reasonHint": "Why: the source of the translation (e.g. the MOI naming list), or why it is the same member after the rename"
+    },
+    "agents": {
+      "title": "Supervisor marks",
+      "note": "The source does not say which agents are supervisors: every agent is a call taker unless marked here. A mark is a period, from a time until a time or open; it is ended, never deleted. Each start and end makes a new version of the agent, from which its calls link to the new role. Versions already written are not rewritten: a mark cannot take effect before the agent's latest version.",
+      "none": "No agents in the source",
+      "no": "Agent ID",
+      "name": "Source's name",
+      "role": "Role",
+      "roles": {
+        "call_taker": "Call taker",
+        "supervisor": "Supervisor"
+      },
+      "versionFrom": "Current version from",
+      "marks": "Open or coming marks",
+      "open": "open",
+      "mark": "Mark as supervisor",
+      "end": "End the mark",
+      "from": "From",
+      "until": "Until (optional)",
+      "saudiTime": "Saudi time",
+      "takesEffect": "Takes effect from",
+      "later": "Later than asked: the agent's latest version starts at {{version}} and versions already written are not rewritten, so the mark takes effect one second after it. The time asked for is kept with the mark.",
+      "newVersion": "From then on the agent's calls link to a new version with the role supervisor.",
+      "ending": "Ending the mark",
+      "endAt": "At (empty: now)",
+      "endEffect": "From the end on the agent is a call taker again, in a new version. It cannot end before it started or before the agent's latest version.",
+      "reasonHint": "Why: e.g. the appointment memo, or the end of the assignment",
+      "noMarks": "No marks",
+      "span": "Period",
+      "requested": "Asked from",
+      "versions": "Versions",
+      "fromStart": "since first seen"
     }
   }
 }

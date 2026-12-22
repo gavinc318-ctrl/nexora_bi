@@ -221,3 +221,96 @@ export function daysByState(days: ImpactDay[]): Record<DayState, string[]> {
   }
   return out
 }
+
+// ---- M-10 reference data
+export type LabelLang = 'ar' | 'en'
+export const LABEL_LANGS: LabelLang[] = ['ar', 'en']
+
+export interface Label {
+  text: string
+  source_text_at_confirm: string
+  state: 'confirmed' | 'pending_reconfirm'
+  confirmed_at: string
+  flagged_at: string | null
+}
+
+export interface LabelEntry {
+  dimension: string
+  key: string
+  site_code: string
+  source_text: string | null
+  status: 'pending' | 'missing' | 'confirmed'
+  flagged_at: string | null
+  labels: Record<LabelLang, Label | null>
+}
+
+export interface RefChange {
+  changed_at: string
+  target_table: string
+  field_name: string
+  old_value: string | null
+  new_value: string | null
+  changed_by: string
+  reason: string | null
+  client_kind: string | null
+}
+
+export interface LabelDetail extends LabelEntry {
+  history: RefChange[]
+}
+
+/** The languages a translation dialog writes: those typed in that differ from what is held, or that are held but
+ *  pending reconfirmation (confirming the same text again against the new source name). An empty field writes
+ *  nothing -- there is no way to remove a translation, only to replace it. */
+export function labelsToPost(entry: LabelEntry, typed: Record<LabelLang, string>): LabelLang[] {
+  return LABEL_LANGS.filter((lang) => {
+    const text = typed[lang].trim()
+    const held = entry.labels[lang]
+    return text !== '' && (!held || held.text !== text || held.state === 'pending_reconfirm')
+  })
+}
+
+export interface Mark {
+  override_id: number
+  role_code: string
+  valid_from: string
+  valid_to: string | null
+  requested_from: string | null
+  changed_by: string
+  cleared_by: string | null
+  reason: string
+  recorded_at: string
+}
+
+export interface AgentRow {
+  agent_no: string
+  source_name: string | null
+  role_code: string
+  team_code: string | null
+  version_from: string
+  site_code: string
+  catch_up_from: string
+  marks: Mark[]
+}
+
+export interface AgentDetail extends AgentRow {
+  versions: { valid_from: string; valid_to: string | null; role_code: string; source_name: string | null; team_code: string | null }[]
+  history: RefChange[]
+}
+
+/** A time typed in a datetime-local field, read as Saudi time (UTC+3 all year; the report time zone), as ISO 8601. */
+export function saudiInput(value: string): string {
+  return `${value.length === 16 ? `${value}:00` : value}+03:00`
+}
+
+/** When a mark asked from `from` takes effect: the later of it and the agent's catch-up point (one second after its
+ *  latest version, which is not rewritten). The service computes the same and refuses another (409). */
+export function effectiveFrom(from: string, catchUpFrom: string): string {
+  return new Date(from).getTime() < new Date(catchUpFrom).getTime() ? catchUpFrom : from
+}
+
+/** The first version of a dimension member is valid from the sentinel 1970-01-01 00:00 UTC (DD-94 item five): "since
+ *  it was first seen", not a date anyone should read as one. */
+export function isSentinel(iso: string): boolean {
+  return new Date(iso).getTime() === 0
+}

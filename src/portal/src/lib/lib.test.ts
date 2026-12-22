@@ -1,7 +1,8 @@
 // Unit tests of the portal's pure logic (node --test; no browser, no dependencies).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ageSeconds, checkParamInput, daysByState, dayState, humanSeconds } from './admin.ts'
+import { ageSeconds, checkParamInput, daysByState, dayState, effectiveFrom, humanSeconds, isSentinel, labelsToPost, saudiInput } from './admin.ts'
+import type { LabelEntry } from './admin.ts'
 import { chartOption } from './chart.ts'
 import { labelsFromMembers, memberLabel } from './dimensions.ts'
 import { displayFormat, formatDuration, formatMoment, formatValue, saudiDate } from './format.ts'
@@ -208,4 +209,24 @@ test('a release dialog names the worst state of each day: frozen before correcta
     { day: '2026-12-01', marts: [m('frozen')] }, { day: '2026-12-02', marts: [m('correctable')] },
     { day: '2026-12-03', marts: [m('correctable')] }, { day: '2026-12-04', marts: [m('open')] },
   ]), { frozen: ['2026-12-01'], correctable: ['2026-12-02', '2026-12-03'], open: ['2026-12-04'] })
+})
+
+test('a translation dialog writes what changed, and what waits for reconfirmation', () => {
+  const held = (text: string, state: 'confirmed' | 'pending_reconfirm') =>
+    ({ text, state, source_text_at_confirm: 'x', confirmed_at: '2026-12-01T00:00:00Z', flagged_at: null })
+  const entry: LabelEntry = { dimension: 'dim_agent', key: '101', site_code: 'MKK', source_text: 'Ali', status: 'missing',
+                              flagged_at: null, labels: { ar: held('علي', 'confirmed'), en: null } }
+  assert.deepEqual(labelsToPost(entry, { ar: 'علي', en: '' }), [])                 // nothing typed, nothing changed
+  assert.deepEqual(labelsToPost(entry, { ar: ' علي ', en: 'Ali' }), ['en'])
+  assert.deepEqual(labelsToPost(entry, { ar: 'علي ب', en: 'Ali' }), ['ar', 'en'])
+  const pending = { ...entry, labels: { ar: held('علي', 'pending_reconfirm'), en: held('Ali', 'confirmed') } }
+  assert.deepEqual(labelsToPost(pending, { ar: 'علي', en: 'Ali' }), ['ar'])       // the same text, confirmed again
+})
+
+test('a mark takes effect at the later of the time asked and the catch-up point', () => {
+  assert.equal(saudiInput('2026-12-20T08:30'), '2026-12-20T08:30:00+03:00')
+  const catchUp = '2026-12-20T06:00:01Z'
+  assert.equal(effectiveFrom('2026-12-20T08:30:00+03:00', catchUp), catchUp)
+  assert.equal(effectiveFrom('2026-12-20T09:30:00+03:00', catchUp), '2026-12-20T09:30:00+03:00')
+  assert.ok(isSentinel('1970-01-01T03:00:00+03:00') && !isSentinel('1970-01-01T00:00:01Z'))
 })

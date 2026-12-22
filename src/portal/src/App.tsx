@@ -9,7 +9,9 @@ import { Catalogue } from './pages/Catalogue'
 import { Home } from './pages/Home'
 import { MetricDictionary } from './pages/MetricDictionary'
 import { ReportView } from './pages/ReportView'
+import { Agents } from './pages/admin/Agents'
 import { Clarifications } from './pages/admin/Clarifications'
+import { Labels } from './pages/admin/Labels'
 import { Quarantine } from './pages/admin/Quarantine'
 import { QuarantineBatch } from './pages/admin/QuarantineBatch'
 import { SourceDetail } from './pages/admin/SourceDetail'
@@ -30,6 +32,8 @@ export function App() {
   else if (path === '/admin/quarantine') page = <Quarantine />
   else if (batch) page = <QuarantineBatch key={path} runId={batch[1]} batchSeq={Number(batch[2])} />
   else if (path === '/admin/clarifications') page = <Clarifications />
+  else if (path === '/admin/labels') page = <Labels />
+  else if (path === '/admin/agents') page = <Agents />
   else page = <Result status="404" title={t('notFound.title')} extra={<Link to="/">{t('nav.home')}</Link>} />
   return <Shell>{page}</Shell>
 }

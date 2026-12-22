@@ -269,12 +269,16 @@
 {%- endmacro %}
 
 {#- Post-hook: a source name changed under a confirmed translation -> pending_reconfirm (DD-56 · DD-94 item eight).
-    The comparison is with the source text recorded when the translation was confirmed, with no normalisation. -#}
+    The comparison is with the source text recorded when the translation was confirmed, with no normalisation.
+    Every confirmed translation is compared with its member's current version, not only the versions this run
+    wrote: M-10 confirms in a short transaction of its own, and one committed just after this build read the table
+    -- against the name before this build's rename -- is caught by the next build instead of never (step 11 block
+    three). Only rows that really change are written (DD-78); the table holds one row per translated member. -#}
 {% macro flag_renamed_labels(name_column) -%}
     update meta.label_override o
        set state = 'pending_reconfirm', flagged_at = now()
       from {{ this }} i
-     where i.built_at = now() and i.valid_to = 'infinity'
+     where i.valid_to = 'infinity' and i.site_sk = core.site_namespace('{{ var("site_code") }}')
        and o.site_code = '{{ var("site_code") }}' and o.dim_name = '{{ this.identifier }}'
        and o.src_natural_key = i.src_natural_key and o.state = 'confirmed'
        and o.source_label_at_confirm is distinct from i.{{ name_column }}

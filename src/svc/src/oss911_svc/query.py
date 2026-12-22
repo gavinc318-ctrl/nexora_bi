@@ -376,6 +376,27 @@ def run_query(conn, catalog: Catalog, ctx: PermissionContext, req: QueryRequest)
 
 
 # ---------------------------------------------------------------- dimension members
+# Name attributes that M-10 translates (meta.label_override, DD-56 · DD-94 items eight, eleven): per member dimension,
+# the attribute -> (dimension table, language). The mart carries the source's single name; a confirmed translation
+# replaces it here, at presentation, so that it reaches every report without rebuilding a mart (and closed days show
+# today's translation of the same entity -- a name is not a number). A translation pending reconfirmation is not
+# used: the source text is shown until someone confirms again (DD-56).
+TRANSLATED_ATTRIBUTES = {"agent": {"agent_name_ar": ("dim_agent", "ar"), "agent_name_en": ("dim_agent", "en")}}
+
+
+def _translated(conn, dimension: str, attributes: list[str], rows: list[tuple]) -> list[tuple]:
+    wanted = {i + 1: TRANSLATED_ATTRIBUTES[dimension][a] for i, a in enumerate(attributes)
+              if a in TRANSLATED_ATTRIBUTES.get(dimension, {})}
+    if not wanted or not rows:
+        return rows
+    found = {(r[0], r[1], r[2]): r[3] for r in conn.execute(
+        """SELECT dim_name, src_natural_key, lang, label_text FROM meta.label_override
+            WHERE state = 'confirmed' AND dim_name = ANY (%s) AND src_natural_key = ANY (%s)""",
+        (sorted({d for d, _ in wanted.values()}), sorted({r[0] for r in rows if r[0] is not None}))).fetchall()}
+    return [tuple(found.get((wanted[i][0], r[0], wanted[i][1]), v) if i in wanted else v for i, v in enumerate(r))
+            for r in rows]
+
+
 def run_members(conn, catalog: Catalog, ctx: PermissionContext, metric: str, dimension: str,
                 attributes: list[str], range_from: dt.date, range_to: dt.date) -> dict:
     """The members of a dimension of the metric's table, in the user's scope (the same row filter as a query),
@@ -409,6 +430,7 @@ def run_members(conn, catalog: Catalog, ctx: PermissionContext, metric: str, dim
             raise Timeout(f"the query took longer than {QUERY_TIMEOUT}") from None
         if len(rows) > MAX_ROWS:
             raise ResultTooLarge(f"more than {MAX_ROWS} members", limit=MAX_ROWS)
+        rows = _translated(conn, dimension, attributes, rows)
         # Names of coded members (metrics/marts.yaml member_labels): with every member that has one
         names = rule.member_labels.get(dimension, {})
         members = [{"member": r[0], **{a: r[i + 1] for i, a in enumerate(attributes)},

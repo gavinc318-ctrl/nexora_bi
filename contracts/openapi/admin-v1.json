@@ -1,6 +1,236 @@
 {
   "components": {
     "schemas": {
+      "AgentDetail": {
+        "properties": {
+          "agent_no": {
+            "title": "Agent No",
+            "type": "string"
+          },
+          "catch_up_from": {
+            "description": "The earliest time a mark can take effect: one second after the agent's latest version (versions written are not rewritten)",
+            "format": "date-time",
+            "title": "Catch Up From",
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/RefChange"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "marks": {
+            "description": "Open or coming marks (the list); every mark (one agent)",
+            "items": {
+              "$ref": "#/components/schemas/Mark"
+            },
+            "title": "Marks",
+            "type": "array"
+          },
+          "role_code": {
+            "description": "In the agent's current version",
+            "title": "Role Code",
+            "type": "string"
+          },
+          "site_code": {
+            "title": "Site Code",
+            "type": "string"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "team_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team Code"
+          },
+          "version_from": {
+            "description": "Start of the current version",
+            "format": "date-time",
+            "title": "Version From",
+            "type": "string"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/AgentVersion"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "agent_no",
+          "source_name",
+          "role_code",
+          "team_code",
+          "version_from",
+          "site_code",
+          "catch_up_from",
+          "marks",
+          "versions",
+          "history"
+        ],
+        "title": "AgentDetail",
+        "type": "object"
+      },
+      "AgentRow": {
+        "properties": {
+          "agent_no": {
+            "title": "Agent No",
+            "type": "string"
+          },
+          "catch_up_from": {
+            "description": "The earliest time a mark can take effect: one second after the agent's latest version (versions written are not rewritten)",
+            "format": "date-time",
+            "title": "Catch Up From",
+            "type": "string"
+          },
+          "marks": {
+            "description": "Open or coming marks (the list); every mark (one agent)",
+            "items": {
+              "$ref": "#/components/schemas/Mark"
+            },
+            "title": "Marks",
+            "type": "array"
+          },
+          "role_code": {
+            "description": "In the agent's current version",
+            "title": "Role Code",
+            "type": "string"
+          },
+          "site_code": {
+            "title": "Site Code",
+            "type": "string"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "team_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team Code"
+          },
+          "version_from": {
+            "description": "Start of the current version",
+            "format": "date-time",
+            "title": "Version From",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent_no",
+          "source_name",
+          "role_code",
+          "team_code",
+          "version_from",
+          "site_code",
+          "catch_up_from",
+          "marks"
+        ],
+        "title": "AgentRow",
+        "type": "object"
+      },
+      "AgentVersion": {
+        "properties": {
+          "role_code": {
+            "title": "Role Code",
+            "type": "string"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "team_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team Code"
+          },
+          "valid_from": {
+            "format": "date-time",
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          }
+        },
+        "required": [
+          "valid_from",
+          "valid_to",
+          "role_code",
+          "source_name",
+          "team_code"
+        ],
+        "title": "AgentVersion",
+        "type": "object"
+      },
+      "AgentsResponse": {
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentRow"
+            },
+            "title": "Agents",
+            "type": "array"
+          }
+        },
+        "required": [
+          "agents"
+        ],
+        "title": "AgentsResponse",
+        "type": "object"
+      },
       "Alert": {
         "properties": {
           "active_since": {
@@ -692,6 +922,60 @@
         "title": "EnabledResponse",
         "type": "object"
       },
+      "EndMarkBody": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "description": "Why: required for every change (LD-06 2.3)",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The end (null: now); not before the start or the agent's catch-up point",
+            "title": "Valid To"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "EndMarkBody",
+        "type": "object"
+      },
+      "EndMarkResponse": {
+        "properties": {
+          "agent_no": {
+            "title": "Agent No",
+            "type": "string"
+          },
+          "override_id": {
+            "title": "Override Id",
+            "type": "integer"
+          },
+          "valid_to": {
+            "format": "date-time",
+            "title": "Valid To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent_no",
+          "override_id",
+          "valid_to"
+        ],
+        "title": "EndMarkResponse",
+        "type": "object"
+      },
       "ErrorBody": {
         "properties": {
           "detail": {
@@ -709,11 +993,14 @@
           "error": {
             "enum": [
               "admin_only",
+              "agent_unknown",
               "audit_unavailable",
               "batch_unknown",
               "changed_meanwhile",
               "internal_error",
               "item_unknown",
+              "mark_unknown",
+              "member_unknown",
               "param_invalid",
               "request_invalid",
               "role_ambiguous",
@@ -1286,6 +1573,514 @@
         "title": "ItemsResponse",
         "type": "object"
       },
+      "Label": {
+        "properties": {
+          "confirmed_at": {
+            "format": "date-time",
+            "title": "Confirmed At",
+            "type": "string"
+          },
+          "flagged_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a source rename set it pending_reconfirm",
+            "title": "Flagged At"
+          },
+          "source_text_at_confirm": {
+            "description": "The source's name when this was confirmed (DD-56)",
+            "title": "Source Text At Confirm",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "confirmed",
+              "pending_reconfirm"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "source_text_at_confirm",
+          "state",
+          "confirmed_at",
+          "flagged_at"
+        ],
+        "title": "Label",
+        "type": "object"
+      },
+      "LabelBody": {
+        "additionalProperties": false,
+        "properties": {
+          "expected": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LabelShown"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The translation the console showed (null: none); refused (409) if the database holds another"
+          },
+          "reason": {
+            "description": "Why: required for every change (LD-06 2.3)",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_text": {
+            "description": "The source's name the console showed; refused (409) if the source has renamed the member since",
+            "maxLength": 1000,
+            "title": "Source Text",
+            "type": "string"
+          },
+          "text": {
+            "description": "The name in this language",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "text",
+          "source_text",
+          "expected"
+        ],
+        "title": "LabelBody",
+        "type": "object"
+      },
+      "LabelDetail": {
+        "properties": {
+          "dimension": {
+            "title": "Dimension",
+            "type": "string"
+          },
+          "flagged_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flagged At"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/RefChange"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "labels": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Label"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Labels",
+            "type": "object"
+          },
+          "site_code": {
+            "title": "Site Code",
+            "type": "string"
+          },
+          "source_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The source's name now (the member's current version)",
+            "title": "Source Text"
+          },
+          "status": {
+            "description": "pending: renamed at the source since a translation was confirmed -- reports show the source text until it is confirmed again; missing: a language has no translation; confirmed: both have",
+            "enum": [
+              "pending",
+              "missing",
+              "confirmed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dimension",
+          "key",
+          "site_code",
+          "source_text",
+          "status",
+          "flagged_at",
+          "labels",
+          "history"
+        ],
+        "title": "LabelDetail",
+        "type": "object"
+      },
+      "LabelEntry": {
+        "properties": {
+          "dimension": {
+            "title": "Dimension",
+            "type": "string"
+          },
+          "flagged_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flagged At"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "labels": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Label"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Labels",
+            "type": "object"
+          },
+          "site_code": {
+            "title": "Site Code",
+            "type": "string"
+          },
+          "source_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The source's name now (the member's current version)",
+            "title": "Source Text"
+          },
+          "status": {
+            "description": "pending: renamed at the source since a translation was confirmed -- reports show the source text until it is confirmed again; missing: a language has no translation; confirmed: both have",
+            "enum": [
+              "pending",
+              "missing",
+              "confirmed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dimension",
+          "key",
+          "site_code",
+          "source_text",
+          "status",
+          "flagged_at",
+          "labels"
+        ],
+        "title": "LabelEntry",
+        "type": "object"
+      },
+      "LabelResponse": {
+        "properties": {
+          "dimension": {
+            "title": "Dimension",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "lang": {
+            "title": "Lang",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dimension",
+          "key",
+          "lang",
+          "state"
+        ],
+        "title": "LabelResponse",
+        "type": "object"
+      },
+      "LabelShown": {
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "enum": [
+              "confirmed",
+              "pending_reconfirm"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "state"
+        ],
+        "title": "LabelShown",
+        "type": "object"
+      },
+      "LabelsResponse": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/LabelEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "view": {
+            "enum": [
+              "todo",
+              "confirmed"
+            ],
+            "title": "View",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view",
+          "entries"
+        ],
+        "title": "LabelsResponse",
+        "type": "object"
+      },
+      "Mark": {
+        "properties": {
+          "changed_by": {
+            "title": "Changed By",
+            "type": "string"
+          },
+          "cleared_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared By"
+          },
+          "override_id": {
+            "title": "Override Id",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "requested_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The start asked for, when it was before the agent's latest version and so could not apply",
+            "title": "Requested From"
+          },
+          "role_code": {
+            "title": "Role Code",
+            "type": "string"
+          },
+          "valid_from": {
+            "description": "When it took (or takes) effect",
+            "format": "date-time",
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: open",
+            "title": "Valid To"
+          }
+        },
+        "required": [
+          "override_id",
+          "role_code",
+          "valid_from",
+          "valid_to",
+          "requested_from",
+          "changed_by",
+          "cleared_by",
+          "reason",
+          "recorded_at"
+        ],
+        "title": "Mark",
+        "type": "object"
+      },
+      "MarkBody": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_effective_from": {
+            "description": "When the console said it takes effect: the later of valid_from and catch_up_from; refused (409) if that is another time now",
+            "format": "date-time",
+            "title": "Expected Effective From",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why: required for every change (LD-06 2.3)",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "role": {
+            "const": "supervisor",
+            "default": "supervisor",
+            "description": "An agent without a mark is a call_taker (AS-36)",
+            "title": "Role",
+            "type": "string"
+          },
+          "valid_from": {
+            "description": "The start asked for",
+            "format": "date-time",
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The end, if known (null: open)",
+            "title": "Valid To"
+          }
+        },
+        "required": [
+          "reason",
+          "valid_from",
+          "expected_effective_from"
+        ],
+        "title": "MarkBody",
+        "type": "object"
+      },
+      "MarkResponse": {
+        "properties": {
+          "agent_no": {
+            "title": "Agent No",
+            "type": "string"
+          },
+          "effective_from": {
+            "format": "date-time",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "override_id": {
+            "title": "Override Id",
+            "type": "integer"
+          },
+          "requested_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested From"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          }
+        },
+        "required": [
+          "agent_no",
+          "override_id",
+          "effective_from",
+          "requested_from",
+          "valid_to"
+        ],
+        "title": "MarkResponse",
+        "type": "object"
+      },
       "MartDay": {
         "properties": {
           "close_version": {
@@ -1460,6 +2255,83 @@
           "batches"
         ],
         "title": "QuarantineResponse",
+        "type": "object"
+      },
+      "RefChange": {
+        "properties": {
+          "changed_at": {
+            "format": "date-time",
+            "title": "Changed At",
+            "type": "string"
+          },
+          "changed_by": {
+            "title": "Changed By",
+            "type": "string"
+          },
+          "client_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Kind"
+          },
+          "field_name": {
+            "title": "Field Name",
+            "type": "string"
+          },
+          "new_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Value"
+          },
+          "old_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Value"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "target_table": {
+            "title": "Target Table",
+            "type": "string"
+          }
+        },
+        "required": [
+          "changed_at",
+          "target_table",
+          "field_name",
+          "old_value",
+          "new_value",
+          "changed_by",
+          "reason",
+          "client_kind"
+        ],
+        "title": "RefChange",
         "type": "object"
       },
       "ReleaseBody": {
@@ -2147,10 +3019,515 @@
   "info": {
     "description": "The administration consoles' access to the database (LD-06). For the admin role only; every request, reads included, is audited; every change needs a reason.",
     "title": "OSS911 BI administration API",
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/admin/agents": {
+      "get": {
+        "operationId": "agent_list_v1_admin_agents_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Agent List",
+        "tags": [
+          "M-10"
+        ]
+      }
+    },
+    "/v1/admin/agents/{agent_no}": {
+      "get": {
+        "operationId": "agent_detail_v1_admin_agents__agent_no__get",
+        "parameters": [
+          {
+            "description": "The agent's ID at the source (ICP agentNo)",
+            "in": "path",
+            "name": "agent_no",
+            "required": true,
+            "schema": {
+              "description": "The agent's ID at the source (ICP agentNo)",
+              "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+              "title": "Agent No",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Agent Detail",
+        "tags": [
+          "M-10"
+        ]
+      }
+    },
+    "/v1/admin/agents/{agent_no}/marks": {
+      "post": {
+        "operationId": "mark_add_v1_admin_agents__agent_no__marks_post",
+        "parameters": [
+          {
+            "description": "The agent's ID at the source (ICP agentNo)",
+            "in": "path",
+            "name": "agent_no",
+            "required": true,
+            "schema": {
+              "description": "The agent's ID at the source (ICP agentNo)",
+              "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+              "title": "Agent No",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Mark Add",
+        "tags": [
+          "M-10"
+        ]
+      }
+    },
+    "/v1/admin/agents/{agent_no}/marks/{override_id}/end": {
+      "post": {
+        "operationId": "mark_end_v1_admin_agents__agent_no__marks__override_id__end_post",
+        "parameters": [
+          {
+            "description": "The agent's ID at the source (ICP agentNo)",
+            "in": "path",
+            "name": "agent_no",
+            "required": true,
+            "schema": {
+              "description": "The agent's ID at the source (ICP agentNo)",
+              "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+              "title": "Agent No",
+              "type": "string"
+            }
+          },
+          {
+            "description": "meta.agent_role_override.override_id",
+            "in": "path",
+            "name": "override_id",
+            "required": true,
+            "schema": {
+              "description": "meta.agent_role_override.override_id",
+              "maximum": 9000000000000000000,
+              "minimum": 1,
+              "title": "Override Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndMarkBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndMarkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Mark End",
+        "tags": [
+          "M-10"
+        ]
+      }
+    },
     "/v1/admin/clarifications": {
       "get": {
         "operationId": "clarification_list_v1_admin_clarifications_get",
@@ -2540,6 +3917,444 @@
         "summary": "Clarification Status",
         "tags": [
           "M-03"
+        ]
+      }
+    },
+    "/v1/admin/labels": {
+      "get": {
+        "operationId": "label_list_v1_admin_labels_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "todo",
+              "enum": [
+                "todo",
+                "confirmed"
+              ],
+              "title": "View",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dimension",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "dim_agent",
+                    "dim_queue"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dimension"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Label List",
+        "tags": [
+          "M-10"
+        ]
+      }
+    },
+    "/v1/admin/labels/{dimension}/{key}": {
+      "get": {
+        "operationId": "label_detail_v1_admin_labels__dimension___key__get",
+        "parameters": [
+          {
+            "description": "The dimension translated: dim_agent, dim_queue",
+            "in": "path",
+            "name": "dimension",
+            "required": true,
+            "schema": {
+              "description": "The dimension translated: dim_agent, dim_queue",
+              "enum": [
+                "dim_agent",
+                "dim_queue"
+              ],
+              "title": "Dimension",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The member's natural key at the source",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "The member's natural key at the source",
+              "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Label Detail",
+        "tags": [
+          "M-10"
+        ]
+      }
+    },
+    "/v1/admin/labels/{dimension}/{key}/{lang}": {
+      "post": {
+        "operationId": "label_set_v1_admin_labels__dimension___key___lang__post",
+        "parameters": [
+          {
+            "description": "The dimension translated: dim_agent, dim_queue",
+            "in": "path",
+            "name": "dimension",
+            "required": true,
+            "schema": {
+              "description": "The dimension translated: dim_agent, dim_queue",
+              "enum": [
+                "dim_agent",
+                "dim_queue"
+              ],
+              "title": "Dimension",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The member's natural key at the source",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "The member's natural key at the source",
+              "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "lang",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ar",
+                "en"
+              ],
+              "title": "Lang",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabelBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Label Set",
+        "tags": [
+          "M-10"
         ]
       }
     },
