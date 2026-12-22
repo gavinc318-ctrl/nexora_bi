@@ -136,7 +136,7 @@ test('a quarantined batch shows what releasing it would touch before anything ca
   }
   if (!(await links.count())) test.skip(true, 'no batch has ever been quarantined here')
   await links.first().click()
-  await expect(page.locator('.batch-impact')).toContainText(/rows? goes? downstream/)
+  await expect(page.locator('.batch-impact')).toContainText(/rows? go(es)? downstream/)
   await expect(page.locator('.batch-impact')).toContainText(/feeds \d+ metric|not known yet|snapshot/)
   if (await page.locator('.batch-actions').count()) {
     await page.locator('.batch-actions').getByRole('button', { name: 'Release' }).click()
