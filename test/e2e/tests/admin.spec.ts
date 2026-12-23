@@ -111,7 +111,8 @@ test('the console pages hold the content security policy', async ({ page }) => {
 
 // ---- step 11 block two: M-03 (LD-06 3.3). Read only here: release and discard are final, so this machine's
 // batches are never decided by a test; the decisions themselves are tested against a throwaway database
-// (src/svc/tests/test_admin_quality_db.py). Block four adds a batch made for the purpose.
+// (src/svc/tests/test_admin_quality_db.py) -- and only there: no batch is made for the end-to-end tests (Gavin
+// 2026-12-23). admin-writes.spec.ts refuses them to other roles.
 test('the quarantine and the clarification queue are reached from the run status', async ({ page }) => {
   await signIn(page, 'adm1')
   await page.locator('.admin-status').getByRole('link', { name: 'Quarantine' }).click()
@@ -157,8 +158,8 @@ test('other roles are refused the quarantine rows', async ({ page }) => {
   expect(r.status()).toBe(403)
 })
 
-// ---- step 11 block three: M-10. Read only: every dialog is opened and cancelled, never confirmed -- a translation
-// and a mark cannot be removed, only replaced or ended.
+// ---- step 11 block three: M-10. Read only: every dialog is opened and cancelled, never confirmed. The confirmed
+// writes, each undone again, are in admin-writes.spec.ts (block four).
 test('translations: the queue, and a dialog that shows the source\'s name before anything is confirmed', async ({ page }) => {
   await signIn(page, 'adm1')
   await page.getByRole('link', { name: 'Translations' }).click()
